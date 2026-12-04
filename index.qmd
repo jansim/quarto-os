@@ -97,7 +97,9 @@ once; other tools install the first time you type them.
 ::: {.feature}
 ### VS Code & Explorer
 A Monaco-based editor and a file explorer that show the *same* files your terminal
-just changed — including hidden ones like `.git`.
+just changed — including hidden ones like `.git`. VS Code's Source Control works too:
+stage and commit, diffs and gutter markers, branches, a commit graph, merge conflicts,
+stash and push/pull.
 :::
 
 ::: {.feature}

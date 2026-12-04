@@ -413,6 +413,39 @@
 .qos-vscode .qv-quick-item .qa-ic { display: inline-flex; color: #c09553; }
 .qos-vscode .qv-quick-item .qa-ic svg { width: 16px; height: 16px; }
 .qos-vscode .qv-quick-label { overflow: hidden; text-overflow: ellipsis; }
+/* quick pick / input box (branches, names) */
+.qos-vscode .qv-quick-item .qa-ic.plain { color: inherit; }
+.qos-vscode .qv-quick-item .qv-quick-label { flex: none; max-width: 60%; }
+.qos-vscode .qv-quick-desc { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--qv-dim); font-size: 12px; }
+.qos-vscode .qv-quick-note, .qos-vscode .qv-quick-empty { padding: 6px 4px 2px; color: var(--qv-dim); font-size: 12px; }
+
+/* git: status bar sync, editor gutter (quick diff), merge conflicts, graph */
+.qos-vscode .qv-sb-sync.busy .qa-ic { animation: qv-spin 1s linear infinite; }
+@keyframes qv-spin { to { transform: rotate(360deg); } }
+.qos-vscode .monaco-editor .qv-qd { left: 3px !important; width: 3px !important; cursor: pointer; }
+.qos-vscode .monaco-editor .qv-qd-add { background: #2ea043; }
+.qos-vscode .monaco-editor .qv-qd-mod { background: #0078d4; }
+.qos-vscode .monaco-editor .qv-qd-del { background: transparent; }
+.qos-vscode .monaco-editor .qv-qd-del::after { content: ''; position: absolute; left: -2px; bottom: -4px; border: 4px solid transparent; border-left-color: #f85149; }
+.qos-vscode .monaco-editor .qv-cf-cur-head { background: rgba(64,200,174,.5); }
+.qos-vscode .monaco-editor .qv-cf-cur { background: rgba(64,200,174,.2); }
+.qos-vscode .monaco-editor .qv-cf-inc { background: rgba(64,166,255,.2); }
+.qos-vscode .monaco-editor .qv-cf-inc-head { background: rgba(64,166,255,.5); }
+.qos-vscode .monaco-editor .qv-cf-label-cur::after { content: ' (Current Change)'; color: #a0a0a0; }
+.qos-vscode .monaco-editor .qv-cf-label-inc::after { content: ' (Incoming Change)'; color: #a0a0a0; }
+.qos-vscode .qv-graph-row { display: flex; align-items: center; gap: 4px; height: 22px; padding-right: 8px; cursor: pointer; white-space: nowrap; overflow: hidden; }
+.qos-vscode .qv-graph-row:hover { background: var(--qv-hover); }
+.qos-vscode .qv-graph-row.head .qv-graph-msg { font-weight: 600; }
+.qos-vscode .qv-graph-svg { flex: none; display: inline-flex; padding-left: 8px; }
+.qos-vscode .qv-graph-msg { flex: 0 1 auto; min-width: 48px; overflow: hidden; text-overflow: ellipsis; }
+.qos-vscode .qv-graph-author { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--qv-dim); font-size: 12px; }
+.qos-vscode .qv-graph-ref { flex: 0 100 auto; min-width: 18px; display: inline-flex; align-items: center; gap: 2px; max-width: 110px; height: 16px; padding: 0 5px 0 3px; border-radius: 8px; background: #0078d4; color: #fff; font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
+.qos-vscode .qv-graph-ref.remote { background: #b180d7; }
+.qos-vscode .qv-graph-ref.tag { background: #3c3c3c; }
+.qos-vscode .qv-graph-ref > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.qos-vscode .qv-graph-ref .qa-ic { flex: none; display: inline-flex; }
+.qos-vscode .qv-graph-ref .qa-ic svg { width: 11px; height: 11px; }
+.qos-vscode .qv-graph-file { padding-right: 10px; }
 /* "+" and its profile dropdown form one split button, as in VS Code's terminal panel */
 .qos-vscode .qv-split { display: inline-flex; align-items: center; border-radius: 5px; }
 .qos-vscode .qv-split:hover { background: rgba(90,93,94,.31); }

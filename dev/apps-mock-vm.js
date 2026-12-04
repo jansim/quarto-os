@@ -174,6 +174,7 @@ class Git {
       return 0;
     }
     if (sub === 'config' && args.includes('user.name')) this.ident = true;
+    if (sub === 'config' && args.includes('--get-regexp')) return 1;   // no remotes
     if (sub === 'config' || sub === '--version' || sub === 'version') { if (sub !== 'config') out('git version 2.20.1 (mock)\n'); return 0; }
     const root = this.rootOf(cwd);
     if (!root) { out('fatal: not a git repository (or any of the parent directories): .git\n'); return 128; }
@@ -183,7 +184,7 @@ class Git {
     const matches = (paths, specs) => paths.filter(p => specs.some(s => { const rs = rel(s); return rs === '' || p === rs || p.startsWith(rs + '/'); }));
     switch (sub) {
       case 'rev-parse': {
-        if (args.includes('--show-toplevel')) { out(root + '\n'); return 0; }
+        if (args.includes('--show-toplevel')) { out(root + '\n' + (args.includes('--absolute-git-dir') ? root + '/.git\n' : '')); return 0; }
         if (args.includes('--is-inside-work-tree')) { out('true\n'); return 0; }
         if (args.includes('--git-dir')) { out(root + '/.git\n'); return 0; }
         if (!r.commits.length) { out("fatal: ambiguous argument 'HEAD': unknown revision or path not in the working tree.\n"); return 128; }
@@ -260,8 +261,12 @@ class Git {
       }
       case 'log': {
         if (!r.commits.length) { out(`fatal: your current branch '${r.branch}' does not have any commits yet\n`); return 128; }
+        const fmt = (args.find(a => a.startsWith('--format=')) || '').slice(9);
         for (const c of [...r.commits].reverse()) {
-          if (args.includes('--oneline')) out(`\x1b[33m${c.hash.slice(0, 7)}\x1b[m ${c.msg}\n`);
+          const i = r.commits.indexOf(c), last = i === r.commits.length - 1;
+          if (fmt) out(fmt.replace(/%(H|P|D|an|at|s|x1f)/g, (_, k) => ({ H: c.hash, P: i ? r.commits[i - 1].hash : '', D: last ? `HEAD -> ${r.branch}` : '',
+            an: 'Student', at: String(Math.floor(c.time / 1000)), s: c.msg, x1f: '\x1f' })[k]) + '\n');
+          else if (args.includes('--oneline')) out(`\x1b[33m${c.hash.slice(0, 7)}\x1b[m ${c.msg}\n`);
           else out(`\x1b[33mcommit ${c.hash}\x1b[m\nAuthor: Student <student@example.com>\nDate:   ${new Date(c.time).toString()}\n\n    ${c.msg}\n\n`);
         }
         return 0;

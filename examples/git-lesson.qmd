@@ -182,7 +182,8 @@ A branch is a movable label on a commit. Let's try a waffle recipe without touch
 
 ::: {.look}
 In the Explorer, open `.git/refs/heads`: there's a file per branch, `main` and
-`waffles`. And `cat .git/HEAD`{.os-run target="git"} now points to `waffles`.
+`waffles`. And `cat .git/HEAD`{.os-run target="git"} now points to `waffles`. VS Code
+shows the current branch in its status bar; click it to switch branches from there.
 :::
 
 Add a recipe and commit it on the branch:
@@ -214,7 +215,8 @@ Happy with the waffles? Bring the branch into `main`:
 ::: {.look}
 Git reports a **fast-forward**: `main` simply moved up to the waffle commit, and
 `waffles.md` is back. The graph is a straight line again:
-`git log --oneline --graph --all`{.os-run target="git"}
+`git log --oneline --graph --all`{.os-run target="git"} — the same graph as the
+**Graph** section of VS Code's Source Control view.
 :::
 
 ## 10 · Challenge: a merge conflict
@@ -233,9 +235,11 @@ git merge oat-milk
 ```
 
 ::: {.look}
-`CONFLICT (content)`. Open `pancakes.md` in VS Code: git wrote **both** versions into
-the file between `<<<<<<<`, `=======` and `>>>>>>>` markers. Decide what the recipe
-should say (`250 ml oat milk`?), delete the markers and save.
+`CONFLICT (content)`. Open `pancakes.md` in VS Code (it's under **Merge Changes** in
+Source Control): git wrote **both** versions into the file between `<<<<<<<`, `=======`
+and `>>>>>>>` markers. Decide what the recipe should say (`250 ml oat milk`?), delete
+the markers and save — or click **Accept Current Change** / **Accept Incoming Change**
+above the block.
 :::
 
 Then tell git the conflict is resolved and finish the merge:

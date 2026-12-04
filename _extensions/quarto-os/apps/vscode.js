@@ -136,6 +136,76 @@ function unquoteGit(p) {
 const STATUS_WORD = { M: 'Modified', A: 'Index Added', D: 'Deleted', R: 'Renamed', C: 'Copied', U: 'Untracked', '!': 'Conflict' };
 let uriSeq = 0;
 
+// ------------------------------------------------------------------ git helpers (pure)
+const SVG16 = d => `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const GIT_ICONS = {
+  sync: SVG16('<path d="M13 8a5 5 0 0 1-8.9 3.1M3 8a5 5 0 0 1 8.9-3.1M12.2 2.4v2.8H9.4M3.8 13.6v-2.8h2.8"/>'),
+  publish: SVG16('<path d="M4.5 12.5h-.8a2.7 2.7 0 0 1-.4-5.4 4 4 0 0 1 7.7-1.2A3.3 3.3 0 0 1 12 12.5h-.5M8 14V8.5M5.8 10.6 8 8.4l2.2 2.2"/>'),
+  commit: SVG16('<circle cx="8" cy="8" r="2.6"/><path d="M1.5 8h3.9M10.6 8h3.9"/>'),
+  tag: SVG16('<path d="M2.5 2.5h5l6 6-5 5-6-6z"/><circle cx="5.5" cy="5.5" r=".8"/>'),
+  cloud: SVG16('<path d="M4.5 12.5h-.8a2.7 2.7 0 0 1-.4-5.4 4 4 0 0 1 7.7-1.2A3.3 3.3 0 0 1 12 12.5z"/>'),
+};
+
+/** Line changes between two texts: [{ o0, o1, m0, m1 }] (0-based, end-exclusive line ranges). */
+export function lineChanges(a, b) {
+  const A = a.split('\n'), B = b.split('\n');
+  let s = 0, ea = A.length, eb = B.length;
+  while (s < ea && s < eb && A[s] === B[s]) s++;
+  while (ea > s && eb > s && A[ea - 1] === B[eb - 1]) { ea--; eb--; }
+  const n = ea - s, m = eb - s;
+  if (!n && !m) return [];
+  if (n * m > 4e6) return [{ o0: s, o1: ea, m0: s, m1: eb }];   // too big for LCS: one block
+  // LCS table over the differing middle, then walk it to collect the changed blocks.
+  const L = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--)
+    L[i][j] = A[s + i] === B[s + j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const out = [];
+  let i = 0, j = 0, cur = null;
+  const flush = () => { if (cur) { out.push({ o0: s + cur.i, o1: s + i, m0: s + cur.j, m1: s + j }); cur = null; } };
+  while (i < n || j < m) {
+    if (i < n && j < m && A[s + i] === B[s + j]) { flush(); i++; j++; continue; }
+    if (!cur) cur = { i, j };
+    if (j < m && (i >= n || L[i][j + 1] >= L[i + 1][j])) j++; else i++;
+  }
+  flush();
+  return out;
+}
+
+/** Conflict blocks in a file: [{ start, sep, end, base }] (1-based line numbers of the markers). */
+export function conflictBlocks(text) {
+  const out = [];
+  let cur = null;
+  text.split('\n').forEach((l, i) => {
+    const n = i + 1;
+    if (l.startsWith('<<<<<<<')) cur = { start: n };
+    else if (cur && l.startsWith('|||||||') && !cur.sep) cur.base = n;
+    else if (cur && /^=======\s*$/.test(l) && !cur.sep) cur.sep = n;
+    else if (cur && cur.sep && l.startsWith('>>>>>>>')) { cur.end = n; out.push(cur); cur = null; }
+  });
+  return out;
+}
+
+/** Lane layout for a commit graph (commits newest first, each { hash, parents }). */
+export function graphLayout(commits) {
+  let lanes = [];
+  return commits.map(c => {
+    let col = lanes.indexOf(c.hash);
+    const before = lanes.slice();
+    if (col < 0) { col = lanes.indexOf(null); if (col < 0) col = lanes.length; }
+    const after = lanes.map(x => x === c.hash ? null : x);
+    after[col] = c.parents[0] || null;
+    const merges = [];
+    for (const p of c.parents.slice(1)) {
+      let k = after.indexOf(p);
+      if (k < 0) { k = after.indexOf(null); if (k < 0 || k === col) k = after.length; after[k] = p; }
+      merges.push(k);
+    }
+    while (after.length && after[after.length - 1] === null) after.pop();
+    lanes = after;
+    return { col, before, after, merges };
+  });
+}
+
 // ================================================================== mount
 export async function mount(win, opts = {}, os = window.QuartoOS) {
   await loadAppCSS(os);
@@ -180,7 +250,8 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
   const viewScm = h('div.qv-view.qv-view-scm', { hidden: true },
     h('div.qv-view-title', null, h('span', { text: 'Source Control' }), h('span.qv-view-actions', null,
       viewBtn('check', `Commit (${MOD}Enter)`, () => commit()),
-      viewBtn('refresh', 'Refresh', () => refreshGit(true)))),
+      viewBtn('refresh', 'Refresh', () => refreshGit(true)),
+      viewBtn('more', 'More Actions…', e => { const r = e.currentTarget.getBoundingClientRect(); showMenu(r.left, r.bottom + 2, gitMenu(), { variant: 'vscode' }); }))),
     scmBody);
   const sidebar = h('div.qv-sidebar', null, viewExplorer, viewScm);
   const sash = h('div.qv-sash');
@@ -211,13 +282,15 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
   const main = h('div.qv-main', null, tabsEl, crumbsEl, editorsEl, panel);
 
   const sbItem = (cls, title, onclick) => h('div.qv-sb-item.' + cls, { title, onclick, role: onclick ? 'button' : null });
-  const sbBranch = sbItem('qv-sb-branch', 'Source Control', () => showView('scm', true));
+  const sbBranch = sbItem('qv-sb-branch', 'Checkout Branch/Tag…', () => checkoutPick());
+  const sbSync = sbItem('qv-sb-sync', 'Synchronize Changes', () => syncOrPublish());
+  sbSync.hidden = true;
   const sbPos = sbItem('qv-sb-pos', 'Go to Line/Column');
   const sbIndent = sbItem('qv-sb-indent', 'Select Indentation');
   const sbEnc = sbItem('qv-sb-enc', 'Select Encoding'); sbEnc.textContent = 'UTF-8';
   const sbEol = sbItem('qv-sb-eol', 'Select End of Line Sequence');
   const sbLang = sbItem('qv-sb-lang', 'Select Language Mode');
-  const status = h('div.qv-status', null, sbBranch, h('span.qv-flex'), sbPos, sbIndent, sbEnc, sbEol, sbLang);
+  const status = h('div.qv-status', null, sbBranch, sbSync, h('span.qv-flex'), sbPos, sbIndent, sbEnc, sbEol, sbLang);
   const notifs = h('div.qv-notifs');
   root.append(h('div.qv-body', null, activity, sidebar, sash, main), status, notifs);
 
@@ -445,6 +518,7 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     });
     monaco.editor.setTheme(THEME);
     editor.onDidChangeCursorPosition(updateStatus);
+    setupEditorGit();
     editor.onDidChangeModelOptions?.(updateStatus);
   }
   function createFallbackEditor() {
@@ -474,7 +548,7 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
   }
 
   // ---------------------------------------------------------------- tabs
-  function tabKey(t) { return t.kind === 'diff' ? `diff:${t.staged ? 'i' : 'w'}:${t.path}` : t.path; }
+  function tabKey(t) { return t.kind === 'diff' ? t.key : t.path; }
   function findTab(key) { return tabs.find(t => tabKey(t) === key); }
   const isDirty = t => t.kind === 'file' && (t.model ? t.model.getAlternativeVersionId() !== t.savedVersion : t.version !== t.savedVersion);
 
@@ -502,7 +576,7 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
         if (old) old.dispose();
         t.model = monaco.editor.createModel(text, langOf(path), uri);
         t.savedVersion = t.model.getAlternativeVersionId();
-        t.model.onDidChangeContent(() => { pin(t); updateDirty(t); });
+        t.model.onDidChangeContent(() => { pin(t); updateDirty(t); decoLater(t); });
         t.model.onDidChangeOptions?.(() => { if (active === t) updateStatus(); });
       } else { t.text = text; t.version = 0; t.savedVersion = 0; }
     }
@@ -527,6 +601,7 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
         editor.setModel(t.model);
         if (t.viewState) editor.restoreViewState(t.viewState);
         if (focus) editor.focus();
+        if (t.base === undefined) refreshQuickDiff(); else applyEditorDeco(t);
       } else if (fallbackTA) { fallbackTA.value = t.text; if (focus) fallbackTA.focus(); }
     } else if (t && t.kind === 'diff') showDiff(t);
     else if (t) showMedia(t);
@@ -555,8 +630,8 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
       close.addEventListener('click', e => { e.stopPropagation(); closeTab(t); });
       const icon = t.kind === 'diff' ? h('span.qv-ficon.qv-diff-ic', { html: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M5.5 2.5v6M2.5 5.5h6M8 12.5h5.5"/></svg>' }) : fileGlyph(t.title);
       const el = h('div.qv-tab' + (t === active ? '.on' : '') + (dirty ? '.dirty' : '') + (t.preview ? '.preview' : '') + (t.deleted ? '.deleted' : ''),
-        { role: 'tab', title: t.kind === 'diff' ? `${tildify(t.path, home)} (${t.staged ? 'Index' : 'Working Tree'})` : tildify(t.path, home) },
-        icon, h('span.qv-tab-label', { text: t.kind === 'diff' ? `${t.title} (${t.staged ? 'Index' : 'Working Tree'})` : t.title }), close);
+        { role: 'tab', title: t.kind === 'diff' ? `${tildify(t.path, home)} (${t.label})` : tildify(t.path, home) },
+        icon, h('span.qv-tab-label', { text: t.kind === 'diff' ? `${t.title} (${t.label})` : t.title }), close);
       el.addEventListener('mousedown', e => { if (e.button === 1) { e.preventDefault(); closeTab(t); } });
       el.addEventListener('click', () => activate(t));
       el.addEventListener('dblclick', () => pin(t));
@@ -697,7 +772,7 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
   function updateTitle() {
     if (explicitTitle || !folder) return;
     const t = active;
-    const name = t ? (t.kind === 'diff' ? `${t.title} (${t.staged ? 'Index' : 'Working Tree'})` : t.title) : '';
+    const name = t ? (t.kind === 'diff' ? `${t.title} (${t.label})` : t.title) : '';
     win.setTitle(`${t && isDirty(t) ? '● ' : ''}${name ? name + ' — ' : ''}${basename(folder)}`);
   }
 
@@ -929,9 +1004,13 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
   });
 
   // ================================================================ git / source control
-  const git = { isRepo: null, root: null, branch: '', unborn: false, staged: [], changes: [], deco: new Map(), busy: false, again: false, error: null };
+  const GIT_EMPTY = () => ({ isRepo: null, root: null, gitDir: null, branch: '', unborn: false, upstream: '', ahead: 0, behind: 0, remotes: [],
+    merging: false, merge: [], staged: [], changes: [], deco: new Map(), log: [], error: null });
+  const git = { ...GIT_EMPTY(), busy: false, again: false, remoteBusy: false };
   const scheduleGit = debounce(() => refreshGit(), 250);
   let gitWatchOff = null;
+  // Remote commands never prompt: there is no terminal to answer a password question.
+  const NOPROMPT = 'GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="ssh -oBatchMode=yes"';
 
   async function refreshGit(force) {
     if (!vm || !folder || disposed) return;
@@ -939,54 +1018,58 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     git.busy = true;
     try {
       const gen = folderGen;
-      const r = await vmExec(vm, 'git rev-parse --show-toplevel && git -c core.quotepath=false --no-optional-locks status --porcelain -b -uall', folder);
+      // Root and git dir, the remotes (remote.NAME.url lines; none is not an error), then the status.
+      const r = await vmExec(vm, 'git rev-parse --show-toplevel --absolute-git-dir && git config --get-regexp \'^remote\\..*\\.url$\'; '
+        + 'git -c core.quotepath=false --no-optional-locks status --porcelain -b -uall', folder);
       if (disposed) return;
       if (gen !== folderGen) { git.again = true; return; }
       const out = String(r.output || '').replace(/\r/g, '');
       if (r.code !== 0) {
         git.isRepo = /not a git repository/i.test(out) ? false : git.isRepo;
         git.error = git.isRepo === false ? null : out.trim();
-        if (git.isRepo === false) { git.root = null; git.staged = []; git.changes = []; git.branch = ''; }
+        if (git.isRepo === false) Object.assign(git, GIT_EMPTY(), { isRepo: false });
       } else {
         const lines = out.split('\n');
-        const rootLine = lines.findIndex(l => l.startsWith('/'));
         git.isRepo = true; git.error = null;
-        const newRoot = (lines[rootLine] || folder).trim();
+        const newRoot = lines[0].trim();
+        git.gitDir = lines[1].trim();
         if (newRoot !== git.root) {
           git.root = newRoot;
           if (gitWatchOff) gitWatchOff();
-          gitWatchOff = wm.watch(newRoot + '/.git', () => scheduleGit());
+          gitWatchOff = wm.watch(git.gitDir, () => scheduleGit());
         }
-        const staged = [], changes = [];
-        for (const l of lines.slice(rootLine + 1)) {
-          if (l.startsWith('## ')) {
-            const b = l.slice(3);
-            let m;
-            if ((m = /^(?:No commits yet|Initial commit) on (.+)$/.exec(b))) { git.branch = m[1]; git.unborn = true; }
-            else if (b.startsWith('HEAD (no branch)')) { git.branch = 'HEAD'; git.unborn = false; }
-            else { git.branch = b.split('...')[0].split(' ')[0]; git.unborn = false; }
-            continue;
-          }
+        const staged = [], changes = [], merge = [], remotes = [];
+        const merging = !!(await vm.stat(git.gitDir + '/MERGE_HEAD').catch(() => null));
+        for (const l of lines.slice(2)) {
+          const rm = /^remote\.(.+)\.url /.exec(l);
+          if (rm) { remotes.push(rm[1]); continue; }
+          if (l.startsWith('## ')) { parseBranch(l.slice(3)); continue; }
           if (l.length < 4) continue;
           const X = l[0], Y = l[1];
           let p = l.slice(3), from = null;
           const arrow = p.indexOf(' -> ');
           if (arrow >= 0 && (X === 'R' || X === 'C')) { from = unquoteGit(p.slice(0, arrow)); p = p.slice(arrow + 4); }
           p = unquoteGit(p);
-          if (X === '!' ) continue;
+          if (X === '!') continue;
           const abs = join(git.root, p);
           if (X === '?' && Y === '?') { changes.push({ path: abs, rel: p, st: 'U', untracked: true }); continue; }
-          if ('UDA'.includes(X) && 'UDA'.includes(Y) && (X === 'U' || Y === 'U' || (X === Y && X !== ' '))) { changes.push({ path: abs, rel: p, st: '!', conflict: true }); continue; }
+          if ('UDA'.includes(X) && 'UDA'.includes(Y) && (X === 'U' || Y === 'U' || (X === Y && X !== ' '))) { merge.push({ path: abs, rel: p, st: '!', conflict: true }); continue; }
           if (X !== ' ') staged.push({ path: abs, rel: p, st: X, from });
           if (Y !== ' ') changes.push({ path: abs, rel: p, st: Y });
         }
-        git.staged = staged; git.changes = changes;
+        if (merging && !git.merging && !scmMsg.value) {
+          scmMsg.value = (await vm.readText(git.gitDir + '/MERGE_MSG').catch(() => '')).split('\n').filter(l => !l.startsWith('#')).join('\n').trim();
+          autoGrow();
+        }
+        Object.assign(git, { staged, changes, merge, remotes, merging });
+        if (!scmCollapsed.has('graph')) await loadLog();
       }
       computeDeco();
       renderScm();
       renderTree();
       updateBranch();
       refreshOpenDiff();
+      refreshQuickDiff();
     } catch (e) {
       git.error = errMsg(e);
       renderScm();
@@ -994,6 +1077,17 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
       git.busy = false;
       if (git.again) { git.again = false; scheduleGit(); }
     }
+  }
+  function parseBranch(b) {
+    let m;
+    Object.assign(git, { upstream: '', ahead: 0, behind: 0, unborn: false });
+    if ((m = /^(?:No commits yet|Initial commit) on (.+)$/.exec(b))) { git.branch = m[1]; git.unborn = true; return; }
+    if (b.startsWith('HEAD (no branch)')) { git.branch = 'HEAD'; return; }
+    m = /^(.+?)(?:\.\.\.(\S+))?(?: \[(.*)\])?$/.exec(b);
+    git.branch = m[1];
+    if (m[2] && !/gone/.test(m[3] || '')) git.upstream = m[2];
+    git.ahead = +((/ahead (\d+)/.exec(m[3] || '') || [])[1] || 0);
+    git.behind = +((/behind (\d+)/.exec(m[3] || '') || [])[1] || 0);
   }
 
   function computeDeco() {
@@ -1006,17 +1100,35 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     };
     git.staged.forEach(e => add(e, true));
     git.changes.forEach(e => add(e, false));
+    git.merge.forEach(e => add(e, false));
     git.deco = deco;
   }
 
   function updateBranch() {
-    const n = git.staged.length + git.changes.length;
+    const n = git.staged.length + git.changes.length + git.merge.length;
     scmBadge.hidden = !n; scmBadge.textContent = n > 99 ? '99+' : String(n);
-    if (git.isRepo) {
-      sbBranch.replaceChildren(h('span.qa-ic', { html: ICONS.branch }), h('span', { text: git.branch + (n ? '*' : '') }));
-      sbBranch.hidden = false;
-      scmMsg.placeholder = `Message (${MOD}Enter to commit on "${git.branch}")`;
-    } else sbBranch.hidden = true;
+    sbBranch.hidden = !git.isRepo;
+    sbSync.hidden = !git.isRepo || git.unborn || !(git.upstream || git.remotes.length);
+    if (!git.isRepo) return;
+    sbBranch.replaceChildren(h('span.qa-ic', { html: ICONS.branch }), h('span', { text: git.branch + (n ? '*' : '') + (git.merging ? ' (Merging)' : '') }));
+    sbSync.classList.toggle('busy', git.remoteBusy);
+    if (git.upstream) {
+      sbSync.title = `${git.upstream}: ${git.behind} commit(s) to pull, ${git.ahead} to push. Click to synchronize.`;
+      sbSync.replaceChildren(h('span.qa-ic', { html: GIT_ICONS.sync }));
+      if (git.ahead || git.behind) sbSync.append(h('span', { text: `${git.behind}↓ ${git.ahead}↑` }));
+    } else {
+      sbSync.title = `Publish ${git.branch} to ${pickRemote()}`;
+      sbSync.replaceChildren(h('span.qa-ic', { html: GIT_ICONS.publish }));
+    }
+    scmMsg.placeholder = `Message (${MOD}Enter to commit on "${git.branch}")`;
+    // With nothing to commit, the button offers the next step: sync or publish (as in VS Code).
+    const clean = !n, action = !clean || git.unborn ? 'commit' : git.upstream ? (git.ahead || git.behind ? 'sync' : 'commit') : git.remotes.length ? 'publish' : 'commit';
+    scmCommit.dataset.action = action;
+    scmCommit.replaceChildren(...{
+      commit: [h('span.qa-ic', { html: ICONS.check }), h('span', { text: 'Commit' })],
+      sync: [h('span.qa-ic', { html: GIT_ICONS.sync }), h('span', { text: `Sync Changes ${git.behind ? git.behind + '↓ ' : ''}${git.ahead ? git.ahead + '↑' : ''}`.trim() })],
+      publish: [h('span.qa-ic', { html: GIT_ICONS.publish }), h('span', { text: 'Publish Branch' })],
+    }[action]);
   }
 
   function renderScm() {
@@ -1031,16 +1143,18 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     scmBody.classList.remove('norepo');
     if (git.isRepo === null) { scmList.replaceChildren(h('div.qv-tree-msg', { text: git.error || 'Loading…' })); return; }
     const sections = [];
-    const group = (title, items, staged) => {
-      const key = staged ? 'staged' : 'changes';
+    const groupHead = (key, title, acts, count) => {
       const collapsed = scmCollapsed.has(key);
+      sections.push(h('div.qv-scm-group', { 'data-group': key, onclick: () => { if (collapsed) scmCollapsed.delete(key); else scmCollapsed.add(key); if (key === 'graph' && collapsed) loadLog().then(renderScm); else renderScm(); } },
+        h('span.qv-twist', { html: collapsed ? ICONS.chevR : ICONS.chevD }), h('span.qv-scm-gtitle', { text: title }), acts, count === undefined ? null : h('span.qv-count', { text: String(count) })));
+      return !collapsed;
+    };
+    const group = (key, title, items) => {
+      const staged = key === 'staged';
       const acts = h('span.qv-sec-actions', null,
         staged ? viewBtn('minus', 'Unstage All Changes', () => unstage(items)) : viewBtn('discard', 'Discard All Changes', () => discard(items)),
         staged ? null : viewBtn('plus', 'Stage All Changes', () => stage(items)));
-      const head = h('div.qv-scm-group', { onclick: () => { if (collapsed) scmCollapsed.delete(key); else scmCollapsed.add(key); renderScm(); } },
-        h('span.qv-twist', { html: collapsed ? ICONS.chevR : ICONS.chevD }), h('span.qv-scm-gtitle', { text: title }), acts, h('span.qv-count', { text: String(items.length) }));
-      sections.push(head);
-      if (collapsed) return;
+      if (!groupHead(key, title, acts, items.length)) return;
       for (const it of items) {
         const dir = it.rel.includes('/') ? dirname(it.rel) : '';
         const row = h('div.qv-scm-item.git-' + ({ M: 'mod', A: 'add', D: 'del', R: 'add', U: 'untracked', '!': 'conflict' }[it.st] || 'mod'),
@@ -1049,16 +1163,18 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
           h('span.qv-sec-actions', null,
             it.st !== 'D' ? viewBtn('openFile', 'Open File', () => openFile(it.path, { preview: false })) : null,
             staged ? null : viewBtn('discard', 'Discard Changes', () => discard([it])),
-            staged ? viewBtn('minus', 'Unstage Changes', () => unstage([it])) : viewBtn('plus', 'Stage Changes', () => stage([it]))),
+            staged ? viewBtn('minus', 'Unstage Changes', () => unstage([it])) : viewBtn('plus', it.conflict ? 'Stage Changes (Mark as Resolved)' : 'Stage Changes', () => stage([it]))),
           h('span.qv-scm-st', { text: it.st }));
-        row.addEventListener('click', () => openDiff(it, staged));
+        // A conflicted file opens as a file (with its conflict markers), not as a diff.
+        const open = () => it.conflict ? openFile(it.path, { preview: false }) : openDiff(it, staged);
+        row.addEventListener('click', open);
         row.addEventListener('contextmenu', e => {
           e.preventDefault();
           showMenu(e.clientX, e.clientY, [
-            { label: 'Open Changes', action: () => openDiff(it, staged) },
+            !it.conflict && { label: 'Open Changes', action: open },
             it.st !== 'D' && { label: 'Open File', action: () => openFile(it.path, { preview: false }) },
             '-',
-            staged ? { label: 'Unstage Changes', action: () => unstage([it]) } : { label: 'Stage Changes', action: () => stage([it]) },
+            staged ? { label: 'Unstage Changes', action: () => unstage([it]) } : { label: it.conflict ? 'Mark as Resolved' : 'Stage Changes', action: () => stage([it]) },
             !staged && { label: 'Discard Changes', action: () => discard([it]) },
             '-',
             { label: 'Copy Path', action: () => copyText(it.path) },
@@ -1067,19 +1183,21 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
         sections.push(row);
       }
     };
-    if (git.staged.length) group('Staged Changes', git.staged, true);
-    if (git.changes.length) group('Changes', git.changes, false);
+    if (git.merge.length) group('merge', 'Merge Changes', git.merge);
+    if (git.staged.length) group('staged', 'Staged Changes', git.staged);
+    if (git.changes.length) group('changes', 'Changes', git.changes);
     if (git.error) sections.push(h('div.qv-tree-msg.err', { text: git.error }));
+    if (!git.unborn && groupHead('graph', 'Graph', h('span.qv-sec-actions', null, viewBtn('refresh', 'Refresh', () => loadLog().then(renderScm))))) sections.push(renderGraph());
     scmList.replaceChildren(...sections);
   }
   const scmCollapsed = new Set();
 
   const relArgs = items => items.map(i => shq(i.rel)).join(' ');
-  async function gitRun(cmd, what) {
+  async function gitRun(cmd, what, { quiet = false } = {}) {
     const r = await vmExec(vm, cmd, git.root || folder);
-    if (r.code !== 0) notify(`Git: ${what} failed.\n${String(r.output || '').trim()}`, 'error');
+    if (r.code !== 0 && !quiet) notify(`Git: ${what} failed.\n${String(r.output || '').trim()}`, 'error');
     await refreshGit(true);
-    return r.code === 0;
+    return r.code === 0 ? (r.output || '') || true : false;
   }
   async function stage(items) {
     if (!items.length) return;
@@ -1107,12 +1225,15 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     for (const u of untracked) { try { await vm.remove(u.path); } catch (e) { notify(errMsg(e), 'error'); } }
     await refreshGit(true);
   }
-  async function commit() {
+  async function commit({ amend = false } = {}) {
     if (!git.isRepo) return;
+    if (!amend && scmCommit.dataset.action === 'sync') return sync();
+    if (!amend && scmCommit.dataset.action === 'publish') return publish();
     const msg = scmMsg.value.trim();
-    if (!msg) { scmMsg.focus(); scmMsg.classList.add('invalid'); notify('Please provide a commit message.', 'info', 3000); return; }
+    if (git.merge.length) { notify('Resolve all merge conflicts and stage the files (+) before committing.', 'warning'); return; }
+    if (!msg && !amend) { scmMsg.focus(); scmMsg.classList.add('invalid'); notify('Please provide a commit message.', 'info', 3000); return; }
     let all = false;
-    if (!git.staged.length) {
+    if (!git.staged.length && !amend && !git.merging) {
       if (!git.changes.length) { notify('There are no changes to commit.', 'info'); return; }
       const r = await dialog(root, {
         title: 'There are no staged changes to commit.', message: 'Would you like to stage all your changes and commit them directly?', icon: 'info',
@@ -1124,16 +1245,17 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     scmCommit.disabled = true;
     try {
       const cwd = git.root || folder;
-      let r = await vmExec(vm, `${all ? 'git add -A && ' : ''}git commit -q -m ${shq(msg)}`, cwd);
+      const cmd = `git commit -q ${amend ? '--amend ' : ''}${msg ? '-m ' + shq(msg) : '--no-edit'}`;
+      let r = await vmExec(vm, `${all ? 'git add -A && ' : ''}${cmd}`, cwd);
       if (r.code !== 0 && /tell me who you are|empty ident|auto-detect email/i.test(r.output || '')) {
         const ok = await dialog(root, {
-          title: 'Git doesn\u2019t know who you are yet', icon: 'info',
+          title: 'Git doesn’t know who you are yet', icon: 'info',
           message: 'Every commit records an author. Set yours in the terminal:\n\ngit config --global user.name "Your Name"\ngit config --global user.email "you@example.com"\n\nor continue with a placeholder identity.',
           buttons: [{ label: 'Use a Placeholder Identity', value: true, primary: true }, { label: 'Cancel', value: false, cancel: true }],
         });
         if (ok) {
           await vmExec(vm, 'git config --global user.name "Student" && git config --global user.email "student@example.com"', cwd);
-          r = await vmExec(vm, `git commit -q -m ${shq(msg)}`, cwd);
+          r = await vmExec(vm, cmd, cwd);
         } else r = null;
       }
       if (r && r.code !== 0) notify(`Git: commit failed.\n${String(r.output || '').trim()}`, 'error');
@@ -1152,11 +1274,351 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
   scmMsg.addEventListener('keydown', e => { if ((isMac ? e.metaKey : e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); commit(); } });
   scmCommit.addEventListener('click', () => commit());
 
+  // ---------------------------------------------------------------- branches, remotes, stash
+  function gitMenu() {
+    const ok = git.isRepo, born = ok && !git.unborn, remote = born && (git.upstream || git.remotes.length);
+    return [
+      { label: 'Pull', disabled: !git.upstream, action: () => remoteRun(`git pull --no-rebase -q`, 'pull') },
+      { label: 'Push', disabled: !remote, action: () => (git.upstream ? remoteRun('git push -q', 'push') : publish()) },
+      { label: 'Fetch', disabled: !(ok && git.remotes.length), action: () => remoteRun('git fetch -q --all --prune', 'fetch') },
+      { label: 'Sync', disabled: !git.upstream, action: () => sync() },
+      '-',
+      { label: 'Checkout to…', disabled: !ok, action: () => checkoutPick() },
+      { label: 'Create Branch…', disabled: !ok, action: () => createBranch() },
+      { label: 'Merge Branch…', disabled: !born, action: () => mergeBranch() },
+      { label: 'Delete Branch…', disabled: !born, action: () => deleteBranch() },
+      git.merging && { label: 'Abort Merge', action: () => gitRun('git merge --abort', 'abort merge') },
+      '-',
+      { label: 'Commit (Amend)', disabled: !born, action: () => commit({ amend: true }) },
+      { label: 'Undo Last Commit', disabled: !born, action: () => undoCommit() },
+      '-',
+      { label: 'Stage All Changes', disabled: !(git.changes.length || git.merge.length), action: () => stage([...git.merge, ...git.changes]) },
+      { label: 'Unstage All Changes', disabled: !git.staged.length, action: () => unstage(git.staged) },
+      { label: 'Discard All Changes', disabled: !git.changes.length, action: () => discard(git.changes) },
+      '-',
+      { label: 'Stash', disabled: !born || !(git.staged.length || git.changes.some(c => !c.untracked)), action: () => stash(false) },
+      { label: 'Stash (Include Untracked)', disabled: !born || !(git.staged.length || git.changes.length), action: () => stash(true) },
+      { label: 'Pop Latest Stash', disabled: !born, action: () => gitRun('git stash pop -q', 'pop stash') },
+      '-',
+      { label: 'Add Remote…', disabled: !ok, action: () => addRemote() },
+    ];
+  }
+  async function refs() {
+    const r = await vmExec(vm, 'git for-each-ref --sort=-committerdate --format="%(refname)%09%(objectname:short)%09%(subject)" refs/heads refs/remotes refs/tags', git.root);
+    return String(r.output || '').split('\n').map(l => l.split('\t')).filter(p => p.length >= 2 && !p[0].endsWith('/HEAD')).map(([ref, hash, subject]) => {
+      const kind = ref.startsWith('refs/heads/') ? 'branch' : ref.startsWith('refs/tags/') ? 'tag' : 'remote';
+      const name = ref.replace(/^refs\/(heads|tags|remotes)\//, '');
+      return { name, kind, label: name, description: `${kind === 'remote' ? 'Remote branch at ' : kind === 'tag' ? 'Tag at ' : ''}${hash} • ${subject || ''}`, icon: kind === 'tag' ? GIT_ICONS.tag : kind === 'remote' ? GIT_ICONS.cloud : ICONS.branch };
+    });
+  }
+  const NEW_BRANCH = { label: '+ Create new branch…', action: 'new' }, NEW_BRANCH_FROM = { label: '+ Create new branch from…', action: 'from' };
+  async function checkoutPick() {
+    if (!git.isRepo) return;
+    const all = await refs();
+    const pick = await quickPick({ placeholder: 'Select a branch or tag to checkout', items: [NEW_BRANCH, NEW_BRANCH_FROM, ...all.filter(r => !(r.kind === 'branch' && r.name === git.branch))] });
+    if (!pick) return;
+    if (pick.action === 'new') return createBranch();
+    if (pick.action === 'from') return createBranch(true);
+    if (pick.kind === 'remote') {
+      const local = pick.name.slice(pick.name.indexOf('/') + 1);
+      if (!all.some(r => r.kind === 'branch' && r.name === local)) return gitRun(`git checkout -q --track ${shq(pick.name)}`, 'checkout');
+    }
+    return gitRun(`git checkout -q ${shq(pick.name)}${pick.kind === 'tag' ? ' --' : ''}`, 'checkout');
+  }
+  async function createBranch(from = false) {
+    let base = '';
+    if (from) {
+      const pick = await quickPick({ placeholder: 'Select a ref to create the branch from', items: await refs() });
+      if (!pick) return;
+      base = ' ' + shq(pick.name);
+    }
+    const name = await quickInput({ placeholder: 'Branch name', prompt: 'Please provide a new branch name', validate: branchNameError });
+    if (name) await gitRun(`git checkout -q -b ${shq(name)}${base}`, 'create branch');
+  }
+  async function branchNameError(name) {
+    if (!name) return 'Please provide a branch name';
+    const r = await vmExec(vm, `git check-ref-format --branch ${shq(name)}`, git.root);
+    return r.code === 0 ? '' : `"${name}" is not a valid branch name`;
+  }
+  async function mergeBranch() {
+    const pick = await quickPick({ placeholder: 'Select a branch to merge from', items: (await refs()).filter(r => r.kind !== 'tag' && r.name !== git.branch) });
+    if (!pick) return;
+    const r = await vmExec(vm, `git merge --no-edit ${shq(pick.name)}`, git.root);
+    const out = String(r.output || '').trim();
+    if (r.code !== 0 && /CONFLICT/.test(out)) { showView('scm', true); notify('There are merge conflicts. Resolve them in the editor, stage the files (+) and commit.', 'warning', 12000); }
+    else if (r.code !== 0) notify(`Git: merge failed.\n${out}`, 'error');
+    else if (/Already up to date/i.test(out)) notify('Already up to date.', 'info', 3000);
+    await refreshGit(true);
+  }
+  async function deleteBranch() {
+    const pick = await quickPick({ placeholder: 'Select a branch to delete', items: (await refs()).filter(r => r.kind === 'branch' && r.name !== git.branch) });
+    if (!pick) return;
+    if (await gitRun(`git branch -d ${shq(pick.name)}`, 'delete branch', { quiet: true })) return;
+    const force = await dialog(root, {
+      title: `The branch '${pick.name}' is not fully merged. Delete anyway?`, icon: 'warning',
+      buttons: [{ label: 'Delete Branch', value: true, primary: true, danger: true }, { label: 'Cancel', value: false, cancel: true }],
+    });
+    if (force) await gitRun(`git branch -D ${shq(pick.name)}`, 'delete branch');
+  }
+  async function undoCommit() {
+    const r = await vmExec(vm, 'git log -1 --format=%B && git rev-parse -q --verify HEAD~1 >/dev/null && echo "#parent"', git.root);
+    const out = String(r.output || '');
+    const msg = out.replace(/\n#parent\n?$/, '').trim();
+    // The first commit has no parent: un-commit by deleting the branch ref (the files stay staged).
+    if (await gitRun(out.includes('#parent') ? 'git reset -q --soft HEAD~1' : 'git update-ref -d HEAD', 'undo last commit') && !scmMsg.value) { scmMsg.value = msg; autoGrow(); }
+  }
+  async function stash(untracked) {
+    const msg = await quickInput({ placeholder: 'Stash message (optional)', prompt: 'Press Enter to stash', allowEmpty: true });
+    if (msg === null) return;
+    await gitRun(`git stash push -q${untracked ? ' -u' : ''}${msg ? ' -m ' + shq(msg) : ''}`, 'stash');
+  }
+  async function addRemote() {
+    const url = await quickInput({ placeholder: 'Repository URL or path, e.g. ../shared.git', prompt: 'Provide a repository URL or a path on this computer', validate: v => v ? '' : 'Please provide a URL' });
+    if (!url) return;
+    const name = await quickInput({ value: git.remotes.includes('origin') ? '' : 'origin', placeholder: 'Remote name', prompt: 'Provide a remote name',
+      validate: v => !v ? 'Please provide a remote name' : git.remotes.includes(v) ? `Remote '${v}' already exists.` : '' });
+    if (name) await gitRun(`git remote add ${shq(name)} ${shq(url)}`, 'add remote');
+  }
+  const pickRemote = () => git.remotes.includes('origin') ? 'origin' : git.remotes[0];
+  async function remoteRun(cmd, what) {
+    if (git.remoteBusy) return false;
+    git.remoteBusy = true; updateBranch();
+    try {
+      const r = await vmExec(vm, `${NOPROMPT} ${cmd}`, git.root);
+      const out = String(r.output || '').trim();
+      const conflict = /CONFLICT/.test(out);
+      if (r.code !== 0) notify(conflict ? 'There are merge conflicts. Resolve them in the editor, stage the files (+) and commit.' : `Git: ${what} failed.\n${out}`, conflict ? 'warning' : 'error', 15000);
+      return r.code === 0;
+    } finally { git.remoteBusy = false; await refreshGit(true); }
+  }
+  async function sync() { if (git.behind && !(await remoteRun('git pull --no-rebase -q', 'pull'))) return; if (git.ahead) await remoteRun('git push -q', 'push'); }
+  async function publish() {
+    let remote = pickRemote();
+    if (git.remotes.length > 1) {
+      const pick = await quickPick({ placeholder: `Pick a remote to publish the branch '${git.branch}' to:`, items: git.remotes.map(r => ({ label: r })) });
+      if (!pick) return;
+      remote = pick.label;
+    }
+    if (remote) await remoteRun(`git push -q -u ${shq(remote)} ${shq(git.branch)}`, 'publish');
+  }
+  function syncOrPublish() { return git.upstream ? sync() : publish(); }
+
+  // ---------------------------------------------------------------- graph (Source Control Graph)
+  async function loadLog() {
+    if (!git.isRepo || git.unborn) { git.log = []; return; }
+    const r = await vmExec(vm, 'git log --topo-order -n 60 --format="%H%x1f%P%x1f%D%x1f%an%x1f%at%x1f%s" HEAD --branches --remotes --tags --', git.root);
+    git.log = r.code ? [] : String(r.output || '').split('\n').filter(Boolean).map(l => {
+      const [hash, parents, refs, author, at, subject] = l.split('\x1f');
+      return { hash, parents: parents ? parents.split(' ') : [], refs: refs ? refs.split(', ') : [], author, at: +at * 1000, subject };
+    });
+  }
+  const LANE_COLORS = ['#ffb000', '#dc267f', '#994f00', '#40b0a6', '#b66dff'];
+  const graphOpen = new Map();   // hash -> files of an expanded commit
+  function renderGraph() {
+    const H = 22, W = 11, x = i => 8 + i * W, color = i => LANE_COLORS[i % LANE_COLORS.length];
+    const rows = graphLayout(git.log);
+    const width = x(Math.max(1, ...rows.map(r => Math.max(r.before.length, r.after.length, r.col + 1)))) - 2;
+    const box = h('div.qv-graph');
+    git.log.forEach((c, i) => {
+      const { col, before, after, merges } = rows[i];
+      const curve = (x1, y1, x2, y2) => x1 === x2 ? `M${x1} ${y1}V${y2}` : `M${x1} ${y1}C${x1} ${(y1 + y2) / 2} ${x2} ${(y1 + y2) / 2} ${x2} ${y2}`;
+      const paths = [];
+      before.forEach((hsh, k) => {
+        if (!hsh) return;
+        if (hsh === c.hash) paths.push([curve(x(k), 0, x(col), H / 2), k]);
+        else paths.push([`M${x(k)} 0V${H}`, k]);
+      });
+      if (after[col]) paths.push([`M${x(col)} ${H / 2}V${H}`, col]);
+      merges.forEach(k => paths.push([curve(x(col), H / 2, x(k), H), k]));
+      const svg = `<svg width="${width}" height="${H}" viewBox="0 0 ${width} ${H}">${paths.map(([d, k]) => `<path d="${d}" stroke="${color(k)}" stroke-width="1.5" fill="none"/>`).join('')}`
+        + `<circle cx="${x(col)}" cy="${H / 2}" r="${c.parents.length > 1 ? 4 : 3.5}" fill="${c.parents.length > 1 ? '#181818' : color(col)}" stroke="${color(col)}" stroke-width="${c.parents.length > 1 ? 2 : 0}"/></svg>`;
+      const badges = c.refs.map(r => r.replace(/^HEAD -> /, '')).filter(r => r !== 'HEAD').map(r => h('span.qv-graph-ref' + (r.startsWith('tag: ') ? '.tag' : git.remotes.some(m => r.startsWith(m + '/')) ? '.remote' : ''),
+        { title: r }, h('span.qa-ic', { html: r.startsWith('tag: ') ? GIT_ICONS.tag : git.remotes.some(m => r.startsWith(m + '/')) ? GIT_ICONS.cloud : ICONS.branch }), h('span', { text: r.replace(/^tag: /, '') })));
+      const open = graphOpen.has(c.hash);
+      const row = h('div.qv-graph-row' + (c.refs.some(r => r.startsWith('HEAD')) ? '.head' : ''),
+        { title: `${c.hash.slice(0, 7)} • ${c.author} • ${new Date(c.at).toLocaleString()}\n\n${c.subject}`, 'data-hash': c.hash },
+        h('span.qv-graph-svg', { html: svg }), h('span.qv-graph-msg', { text: c.subject }), h('span.qv-graph-author', { text: c.author }), ...badges);
+      row.addEventListener('click', () => toggleCommit(c));
+      row.addEventListener('contextmenu', e => {
+        e.preventDefault();
+        showMenu(e.clientX, e.clientY, [
+          { label: 'Checkout (Detached)', action: () => gitRun(`git checkout -q --detach ${c.hash}`, 'checkout') },
+          { label: 'Create Branch…', action: async () => { const n = await quickInput({ placeholder: 'Branch name', prompt: `Create a branch at ${c.hash.slice(0, 7)}`, validate: branchNameError }); if (n) gitRun(`git checkout -q -b ${shq(n)} ${c.hash}`, 'create branch'); } },
+          '-',
+          { label: 'Copy Commit ID', action: () => copyText(c.hash) },
+          { label: 'Copy Commit Message', action: () => copyText(c.subject) },
+        ], { variant: 'vscode' });
+      });
+      box.append(row);
+      if (open) for (const f of graphOpen.get(c.hash)) {
+        const item = h('div.qv-scm-item.qv-graph-file.git-' + ({ M: 'mod', A: 'add', D: 'del', R: 'add' }[f.st] || 'mod'), { title: f.rel, style: { paddingLeft: (width + 10) + 'px' } },
+          fileGlyph(basename(f.rel)), h('span.qv-scm-name', { text: basename(f.rel) }), h('span.qv-scm-dir', { text: f.rel.includes('/') ? dirname(f.rel) : '' }), h('span.qv-scm-st', { text: f.st }));
+        item.addEventListener('click', () => openCommitDiff(c, f));
+        box.append(item);
+      }
+    });
+    if (!git.log.length) box.append(h('div.qv-tree-msg', { text: 'No commits yet.' }));
+    return box;
+  }
+  async function toggleCommit(c) {
+    if (graphOpen.has(c.hash)) { graphOpen.delete(c.hash); renderScm(); return; }
+    const range = c.parents.length ? `${c.parents[0]} ${c.hash}` : `--root ${c.hash}`;
+    const r = await vmExec(vm, `git -c core.quotepath=false diff-tree -r -M --no-commit-id --name-status ${range}`, git.root);
+    graphOpen.set(c.hash, String(r.output || '').split('\n').filter(Boolean).map(l => {
+      const p = l.split('\t');
+      return { st: p[0][0], from: p.length > 2 ? unquoteGit(p[1]) : null, rel: unquoteGit(p[p.length - 1]) };
+    }));
+    renderScm();
+  }
+  async function openCommitDiff(c, f) {
+    const short = c.hash.slice(0, 7), p0 = c.parents[0];
+    const left = p0 && f.st !== 'A' ? await gitShow(`${p0}:${f.from || f.rel}`) : '';
+    const right = f.st !== 'D' ? await gitShow(`${c.hash}:${f.rel}`) : '';
+    showDiffTab({ key: `diff:${c.hash}:${f.rel}`, path: join(git.root, f.rel), label: short, left, right });
+  }
+
+  // ---------------------------------------------------------------- quick input (branch pickers and names)
+  // VS Code's quick pick: filter box over a list. Resolves to the chosen item or null.
+  function quickPick({ placeholder, items }) { return quickBox({ placeholder, items }); }
+  // VS Code's input box: a single line with a prompt and validation. Resolves to the text or null.
+  function quickInput(o) { return quickBox({ ...o, input: true }); }
+  function quickBox({ placeholder = '', items = [], input: inputMode = false, value = '', prompt = '', validate, allowEmpty = false }) {
+    if (picker) picker.close(false);
+    return new Promise(resolve => {
+      const input = h('input.qv-quick-input', { type: 'text', spellcheck: 'false', autocomplete: 'off', placeholder, 'aria-label': placeholder });
+      const msg = h('div.qv-quick-msg', { hidden: true });
+      const note = h('div.qv-quick-note', { text: prompt ? `${prompt} (Press 'Enter' to confirm or 'Escape' to cancel)` : '', hidden: !inputMode });
+      const list = h('div.qv-quick-list', { role: 'listbox', hidden: inputMode });
+      const box = h('div.qv-quick', { role: 'dialog', 'aria-label': placeholder }, h('div.qv-quick-row', null, input), note, msg, list);
+      const prevFocus = document.activeElement;
+      let shown = [], sel = 0, done = false;
+      function render() {
+        const f = input.value.toLowerCase();
+        shown = items.filter(it => it.label.toLowerCase().includes(f) || (it.description || '').toLowerCase().includes(f));
+        sel = Math.min(Math.max(sel, 0), shown.length - 1);
+        list.replaceChildren(...shown.map((it, i) => h('div.qv-quick-item' + (i === sel ? '.sel' : ''), { role: 'option', 'data-i': String(i) },
+          it.icon ? h('span.qa-ic.plain', { html: it.icon }) : null, h('span.qv-quick-label', { text: it.label }),
+          it.description ? h('span.qv-quick-desc', { text: it.description }) : null)));
+        if (!shown.length && !inputMode) list.replaceChildren(h('div.qv-quick-empty', { text: 'No matching results' }));
+        const cur = list.children[sel];
+        if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest' });
+      }
+      async function accept() {
+        if (!inputMode) { if (shown[sel]) finish(shown[sel]); return; }
+        const v = input.value.trim();
+        if (!v && !allowEmpty) { if (!validate) return; }
+        const err = validate ? await validate(v) : '';
+        if (done) return;
+        if (err) { msg.textContent = err; msg.hidden = false; return; }
+        finish(v);
+      }
+      function finish(v) {
+        if (done) return;
+        done = true;
+        if (picker === self) picker = null;
+        box.remove();
+        root.removeEventListener('pointerdown', onDown, true);
+        if (prevFocus && prevFocus.focus && root.contains(prevFocus)) prevFocus.focus({ preventScroll: true });
+        resolve(v);
+      }
+      const onDown = e => { if (!box.contains(e.target)) finish(null); };
+      input.addEventListener('input', () => { sel = 0; msg.hidden = true; render(); });
+      input.addEventListener('keydown', e => {
+        let handled = true;
+        if (e.key === 'ArrowDown' && shown.length) { sel = (sel + 1) % shown.length; render(); }
+        else if (e.key === 'ArrowUp' && shown.length) { sel = (sel - 1 + shown.length) % shown.length; render(); }
+        else if (e.key === 'Enter') accept();
+        else if (e.key === 'Escape') finish(null);
+        else handled = false;
+        if (handled) { e.preventDefault(); e.stopPropagation(); }
+      });
+      list.addEventListener('click', e => { const el = e.target.closest('.qv-quick-item'); if (el) finish(shown[+el.dataset.i]); });
+      const self = picker = { input, close: () => finish(null) };
+      root.append(box);
+      root.addEventListener('pointerdown', onDown, true);
+      input.value = value;
+      render();
+      input.focus();
+      input.select();
+    });
+  }
+
+  // ---------------------------------------------------------------- editor: quick diff gutter and merge conflicts
+  // As in VS Code: bars in the gutter mark lines changed against the index (green added, blue
+  // modified, red triangle deleted); clicking one opens the diff. Conflict blocks get colours and
+  // "Accept Current | Accept Incoming | Accept Both" actions above them.
+  let conflictCmd = null;
+  async function refreshQuickDiff() {
+    const t = active;
+    if (!t || t.kind !== 'file' || !t.model || !git.root || !isInside(t.path, git.root)) { if (t && t.model) applyEditorDeco(t); return; }
+    const it = git.changes.find(c => c.path === t.path), untracked = it && it.untracked;
+    const base = untracked ? null : await gitShow(`:${t.path.slice(git.root.length + 1)}`, true);
+    if (disposed || !t.model || t.model.isDisposed()) return;
+    t.base = base;
+    applyEditorDeco(t);
+  }
+  const decoLater = debounce(t => { if (t.model && !t.model.isDisposed()) applyEditorDeco(t); }, 200);
+  function applyEditorDeco(t) {
+    if (!monaco || !t.model) return;
+    const ds = [];
+    const text = t.model.getValue();
+    if (typeof t.base === 'string') {
+      const opt = (cls, msg) => ({ isWholeLine: true, linesDecorationsClassName: 'qv-qd qv-qd-' + cls, overviewRuler: { color: { add: '#2ea04399', mod: '#0078d499', del: '#f8514999' }[cls], position: 4 }, hoverMessage: msg ? { value: msg } : undefined });
+      for (const c of lineChanges(t.base, text)) {
+        if (c.m1 === c.m0) { const ln = Math.max(1, c.m0); ds.push({ range: new monaco.Range(ln, 1, ln, 1), options: opt('del') }); }
+        else ds.push({ range: new monaco.Range(c.m0 + 1, 1, c.m1, 1), options: opt(c.o1 === c.o0 ? 'add' : 'mod') });
+      }
+    }
+    t.conflicts = conflictBlocks(text);
+    for (const b of t.conflicts) {
+      const mid = b.base || b.sep;
+      ds.push({ range: new monaco.Range(b.start, 1, b.start, 1), options: { isWholeLine: true, className: 'qv-cf-cur-head', afterContentClassName: 'qv-cf-label-cur' } });
+      if (mid - 1 > b.start) ds.push({ range: new monaco.Range(b.start + 1, 1, mid - 1, 1), options: { isWholeLine: true, className: 'qv-cf-cur', overviewRuler: { color: '#40c8ae99', position: 7 } } });
+      if (b.end - 1 > b.sep) ds.push({ range: new monaco.Range(b.sep + 1, 1, b.end - 1, 1), options: { isWholeLine: true, className: 'qv-cf-inc', overviewRuler: { color: '#40a6ff99', position: 7 } } });
+      ds.push({ range: new monaco.Range(b.end, 1, b.end, 1), options: { isWholeLine: true, className: 'qv-cf-inc-head', afterContentClassName: 'qv-cf-label-inc' } });
+    }
+    t.decos = t.model.deltaDecorations(t.decos || [], ds);
+    if (t.hadConflicts !== !!t.conflicts.length) { t.hadConflicts = !!t.conflicts.length; lensChanged.fire(); }
+  }
+  // One CodeLens provider per window, for this window's models only.
+  const lensChanged = { fns: new Set(), fire() { this.fns.forEach(f => f()); }, event(f) { lensChanged.fns.add(f); return { dispose: () => lensChanged.fns.delete(f) }; } };
+  function setupEditorGit() {
+    conflictCmd = editor.addCommand(0, (_, path, start, choice) => resolveConflict(path, start, choice));
+    offs.push(() => lensProvider.dispose());
+    const lensProvider = monaco.languages.registerCodeLensProvider('*', {
+      onDidChange: f => lensChanged.event(f),
+      provideCodeLenses(model) {
+        const t = tabs.find(x => x.model === model);
+        const lenses = !t || !conflictCmd ? [] : (t.conflicts || []).flatMap(b => [['current', 'Accept Current Change'], ['incoming', 'Accept Incoming Change'], ['both', 'Accept Both Changes']]
+          .map(([choice, title]) => ({ range: new monaco.Range(b.start, 1, b.start, 1), command: { id: conflictCmd, title, arguments: [t.path, b.start, choice] } })));
+        return { lenses, dispose() {} };
+      },
+    });
+    editor.onMouseDown(e => {
+      const el = e.target.element;
+      if (!el || !el.classList || !el.classList.contains('qv-qd') || !active || active.kind !== 'file') return;
+      const it = git.changes.find(c => c.path === active.path);
+      if (it) openDiff(it, false);
+    });
+  }
+  function resolveConflict(path, start, choice) {
+    const t = tabs.find(x => x.path === path && x.kind === 'file');
+    const b = t && (t.conflicts || []).find(x => x.start === start);
+    if (!b) return;
+    const m = t.model, lines = (a, z) => a > z ? [] : m.getValueInRange(new monaco.Range(a, 1, z, m.getLineMaxColumn(z))).split(m.getEOL());
+    const cur = lines(b.start + 1, (b.base || b.sep) - 1), inc = lines(b.sep + 1, b.end - 1);
+    const keep = choice === 'current' ? cur : choice === 'incoming' ? inc : [...cur, ...inc];
+    const last = b.end < m.getLineCount();
+    const range = last ? new monaco.Range(b.start, 1, b.end + 1, 1) : new monaco.Range(b.start, 1, b.end, m.getLineMaxColumn(b.end));
+    const text = keep.length ? keep.join(m.getEOL()) + (last ? m.getEOL() : '') : '';
+    m.pushEditOperations([], [{ range, text }], () => null);
+  }
+
   // ---------------------------------------------------------------- diff
-  async function gitShow(spec) {
+  async function gitShow(spec, nullIfMissing = false) {
     const tmp = `/tmp/.qos-show-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
     const r = await vmExec(vm, `git show ${shq(spec)} > ${tmp} 2>/dev/null`, git.root);
-    try { return r.code === 0 ? await vm.readText(tmp) : ''; } catch (e) { return ''; } finally { vm.remove(tmp).catch(() => {}); }
+    try { return r.code === 0 ? await vm.readText(tmp) : nullIfMissing ? null : ''; } catch (e) { return nullIfMissing ? null : ''; } finally { vm.remove(tmp).catch(() => {}); }
   }
   async function diffSides(it, staged) {
     if (staged) return [it.st === 'A' || git.unborn ? '' : await gitShow(`HEAD:${it.from || it.rel}`), it.st === 'D' ? '' : await gitShow(`:${it.rel}`)];
@@ -1166,21 +1628,24 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
   }
   async function openDiff(it, staged) {
     if (!monaco) { openFile(it.path, { preview: false }); return; }
-    const key = `diff:${staged ? 'i' : 'w'}:${it.path}`;
-    let t = findTab(key);
-    const [l, r] = await diffSides(it, staged);
+    const [left, right] = await diffSides(it, staged);
     if (disposed) return;
+    showDiffTab({ key: `diff:${staged ? 'i' : 'w'}:${it.path}`, path: it.path, label: staged ? 'Index' : 'Working Tree', left, right, item: it, staged });
+  }
+  function showDiffTab({ key, path, label, left, right, item = null, staged = false }) {
+    if (!monaco) return;
+    let t = findTab(key);
     if (!t) {
-      const lang = langOf(it.path);
-      t = { kind: 'diff', path: it.path, title: basename(it.path), staged, item: it, preview: true,
-        orig: monaco.editor.createModel(l, lang), mod: monaco.editor.createModel(r, lang) };
+      const lang = langOf(path);
+      t = { kind: 'diff', key, path, title: basename(path), label, staged, item, preview: true,
+        orig: monaco.editor.createModel(left, lang), mod: monaco.editor.createModel(right, lang) };
       const prev = tabs.find(x => x.preview && !isDirty(x));
       if (prev) { const i = tabs.indexOf(prev); disposeTab(prev); tabs.splice(i, 1, t); }
       else tabs.push(t);
     } else {
-      t.item = it;
-      if (t.orig.getValue() !== l) t.orig.setValue(l);
-      if (t.mod.getValue() !== r) t.mod.setValue(r);
+      t.item = item;
+      if (t.orig.getValue() !== left) t.orig.setValue(left);
+      if (t.mod.getValue() !== right) t.mod.setValue(right);
     }
     activate(t);
   }
@@ -1197,7 +1662,7 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
   }
   const refreshOpenDiff = debounce(async () => {
     const t = active;
-    if (!t || t.kind !== 'diff' || disposed) return;
+    if (!t || t.kind !== 'diff' || !t.item || disposed) return;
     const list = t.staged ? git.staged : git.changes;
     const it = list.find(x => x.path === t.path);
     if (!it) return;
@@ -1225,7 +1690,8 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     tree.watch.clear(); tree.children.clear(); tree.expanded.clear();
     tree.sel = null; tree.edit = null;
     if (gitWatchOff) { gitWatchOff(); gitWatchOff = null; }
-    Object.assign(git, { isRepo: null, root: null, branch: '', unborn: false, staged: [], changes: [], deco: new Map(), error: null });
+    Object.assign(git, GIT_EMPTY());
+    graphOpen.clear();
     scmMsg.value = ''; autoGrow();
     folder = path;
     folderHead.querySelector('.qv-sec-title').textContent = basename(folder).toUpperCase();

@@ -292,6 +292,98 @@ if (REAL) {
   await page.close();
 }
 
+// ------------------------------------------------------------------ real VM: VS Code git integration
+if (REAL) {
+  const page = await newPage('apps-test.html?vm=real');
+  const until = (fn, arg, ms = 20000) => page.waitForFunction(fn, arg, { timeout: ms }).then(() => true, () => false);
+  const sh = cmd => vmEval(page, (vm, c) => vm.exec(c, { cwd: '~' }), cmd);
+  const more = async label => {
+    await page.click('.qv-view-scm .qv-vbtn[title="More Actions…"]');
+    await page.click(`.qos-menu .qos-menu-item:has(.qos-menu-label:text-is("${label}"))`);
+  };
+  const text = sel => page.evaluate(s => (document.querySelector(s) || {}).textContent || '', sel);
+  await sh('git init -q g && cd g && printf "one\\ntwo\\nthree\\n" > a.txt && git add . && git commit -qm first && git init -q --bare ~/remote.git');
+  await page.evaluate(() => QuartoOS.open('vscode', { folder: '~/g', open: 'a.txt', x: 10, y: 10, width: 1100, height: 640 }));
+  await page.waitForFunction(() => document.querySelector('.qos-vscode .monaco-editor .view-lines'), null, { timeout: 60000 });
+  await page.waitForTimeout(1000);
+
+  // quick diff: typing marks the line in the gutter (against the index); undo clears it
+  await page.click('.qos-vscode .monaco-editor .view-line >> nth=1');
+  await page.keyboard.press('End'); await page.keyboard.type('!');
+  ok(await until(() => document.querySelector('.qos-vscode .qv-qd-mod')), 'git: an edited line gets a modified bar in the gutter');
+  await page.keyboard.press('Control+z');
+  ok(await until(() => !document.querySelector('.qos-vscode .qv-qd')), 'git: undoing the edit clears the gutter');
+
+  // branches: status bar → quick pick → create
+  await page.click('.qv-sb-branch');
+  await page.waitForSelector('.qv-quick-item');
+  ok((await texts(page, '.qv-quick-label')).slice(0, 2).join('|') === '+ Create new branch…|+ Create new branch from…', 'git: the branch picker offers to create a branch');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('bad name');
+  await page.keyboard.press('Enter');
+  ok(await until(() => /not a valid branch name/.test(document.querySelector('.qv-quick-msg')?.textContent)), 'git: invalid branch names are refused');
+  await page.fill('.qv-quick-input', 'feature');
+  await page.keyboard.press('Enter');
+  ok(await until(() => document.querySelector('.qv-sb-branch').textContent.startsWith('feature')), 'git: Create new branch checks the branch out');
+
+  // merge conflict: resolved with the editor's CodeLens, staged, committed with the prepared message
+  await sh('cd g && sed -i 2s/.*/feature/ a.txt && git commit -qam feat && git checkout -q main && sed -i 2s/.*/main/ a.txt && git commit -qam mainline');
+  await page.click('.qv-act[data-view=scm]');
+  await more('Merge Branch…');
+  await page.waitForSelector('.qv-quick-item');
+  await page.keyboard.type('feature');
+  await page.keyboard.press('Enter');
+  ok(await until(() => [...document.querySelectorAll('.qv-scm-group')].some(e => e.textContent.startsWith('Merge Changes'))), 'git: a conflicting merge lists Merge Changes');
+  ok((await text('.qv-sb-branch')).includes('(Merging)'), 'git: the status bar says a merge is in progress');
+  ok((await page.inputValue('.qv-scm-msg')).startsWith("Merge branch 'feature'"), 'git: the merge message is prepared in the input');
+  await page.click('.qv-scm-item:has-text("a.txt")');
+  ok(await until(() => [...document.querySelectorAll('.qos-vscode .codelens-decoration a')].some(a => a.textContent === 'Accept Incoming Change')), 'git: conflict blocks offer Accept Current / Incoming / Both');
+  ok(await page.locator('.qos-vscode .qv-cf-cur').count() > 0 && await page.locator('.qos-vscode .qv-cf-inc').count() > 0, 'git: current and incoming changes are coloured');
+  await page.click('.qos-vscode .codelens-decoration a:text-is("Accept Incoming Change")');
+  await page.keyboard.press('Control+s');
+  await page.waitForTimeout(500);
+  ok((await vmEval(page, vm => vm.readText('~/g/a.txt'))) === 'one\nfeature\nthree\n', 'git: Accept Incoming Change keeps the incoming side');
+  await page.hover('.qv-scm-item:has-text("a.txt")');
+  await page.click('.qv-scm-item:has-text("a.txt") .qv-vbtn[title^="Stage Changes"]');
+  ok(await until(() => [...document.querySelectorAll('.qv-scm-group')].some(e => e.textContent.startsWith('Staged Changes'))), 'git: staging marks the conflict resolved');
+  await page.click('.qv-scm-commit');
+  ok(await until(() => !document.querySelector('.qv-sb-branch').textContent.includes('Merging')), 'git: committing concludes the merge');
+  ok((await sh('cd g && git log -1 --format=%P')).output.trim().split(' ').length === 2, 'git: the merge commit has two parents');
+
+  // remotes: add a local bare repository, publish, then sync a new commit
+  await more('Add Remote…');
+  await page.keyboard.type('/home/user/remote.git'); await page.keyboard.press('Enter');
+  await page.waitForTimeout(200);
+  ok(await page.inputValue('.qv-quick-input') === 'origin', 'git: Add Remote suggests the name origin');
+  await page.keyboard.press('Enter');
+  ok(await until(() => document.querySelector('.qv-scm-commit').textContent === 'Publish Branch'), 'git: with a remote and no upstream the button offers Publish Branch');
+  await page.click('.qv-scm-commit');
+  ok(await until(() => document.querySelector('.qv-scm-commit').textContent === 'Commit' && !document.querySelector('.qv-sb-sync').hidden), 'git: Publish Branch pushes and tracks origin/main');
+  await sh('cd g && echo four >> a.txt && git commit -qam fourth');
+  ok(await until(() => document.querySelector('.qv-scm-commit').textContent === 'Sync Changes 1↑'), 'git: an unpushed commit turns the button into Sync Changes 1↑');
+  await page.click('.qv-scm-commit');
+  ok(await until(() => document.querySelector('.qv-scm-commit').textContent === 'Commit'), 'git: Sync Changes pushes');
+  ok((await sh('git -C remote.git log --format=%s -1')).output.trim() === 'fourth', 'git: the remote has the commit');
+
+  // graph: lanes, ref badges, commit files, commit diff
+  const rows = await texts(page, '.qv-graph-row .qv-graph-msg');
+  ok(rows[0] === 'fourth' && rows.includes('feat') && rows.includes('mainline') && rows.includes('first'), 'git: the graph lists the commits ' + rows.join(','));
+  ok((await page.locator('.qv-graph-row').first().locator('.qv-graph-ref').allTextContents()).join() === 'main,origin/main', 'git: the graph shows branch badges');
+  ok(await page.locator('.qv-graph-row:has-text("Merge branch") svg circle[stroke-width="2"]').count() === 1, 'git: merge commits are drawn as rings');
+  await page.click('.qv-graph-row:has-text("feat")');
+  await page.waitForSelector('.qv-graph-file');
+  await page.click('.qv-graph-file:has-text("a.txt")');
+  ok(await until(() => /a\.txt \([0-9a-f]{7}\)/.test(document.querySelector('.qv-tab.on')?.textContent)), 'git: a commit file opens its diff');
+  await shot(page, 'vscode-git');
+
+  // undo last commit puts the message back
+  await more('Undo Last Commit');
+  ok(await until(() => document.querySelector('.qv-scm-msg').value === 'fourth'), 'git: Undo Last Commit restores the message');
+  ok((await sh('cd g && git status --porcelain')).output.includes('M  a.txt'), 'git: Undo Last Commit keeps the changes staged');
+  ok(!page.errors.length, 'vscode git: no page errors ' + page.errors.join(' | '));
+  await page.close();
+}
+
 await browser.close();
 console.log(fails ? `\n${fails} check(s) FAILED` : '\nall checks passed');
 process.exit(fails ? 1 : 0);
