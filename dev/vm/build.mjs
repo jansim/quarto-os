@@ -43,7 +43,7 @@ const repos = `main=$(head -n1 /etc/apk/repositories); main=http:\${main#https:}
 await sh('install packages', `${repos}
   apk add -q --no-cache --repositories-file /dev/null "$@" ${packages.join(' ')}
   sed -i 's|^\\(user:.*:\\)/bin/[a-z]*sh$|\\1/bin/bash|' /etc/passwd
-  printf '[user]\\n\\tname = Student\\n\\temail = student@example.com\\n' > /etc/gitconfig
+  printf '[init]\n\tdefaultBranch = main\n[user]\n\tname = Student\n\temail = student@example.com\n' > /etc/gitconfig
   echo quarto-os-$(date -u +%Y%m%d%H%M%S) > /usr/lib/kw-image
   apk list -I 2>/dev/null | sort > /out/packages.txt`);
 // The image is the distro plus this boot's changes, without the kernel's own layer.
