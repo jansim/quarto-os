@@ -56,6 +56,7 @@ jobs:
       - name: Build mkfs.erofs with zstd
         if: steps.vm-assets.outputs.cache-hit != 'true'
         run: |
+          sudo apt-get update -q
           sudo apt-get install -y -q libzstd-dev uuid-dev autoconf automake libtool pkg-config
           curl -fsSLo /tmp/erofs-utils.tar.gz https://git.kernel.org/pub/scm/linux/kernel/git/xiang/erofs-utils.git/snapshot/erofs-utils-1.8.10.tar.gz
           echo "05eb4edebe11decce6ecb34e98d2f80c8cd283c2f2967d8ba7efd58418570514  /tmp/erofs-utils.tar.gz" | sha256sum -c
