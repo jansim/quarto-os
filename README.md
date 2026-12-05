@@ -73,7 +73,7 @@ Click to run: `python3 --version`{.os-run target="shell"}
 | `theme` | `light` / `dark` chrome |
 | `state` | `normal` / `minimized` / `maximized` (desktop only) |
 | terminal | `cwd`, `run` (command typed once the shell is ready; `;`-separated ok) |
-| vscode | `folder` (workspace root), `open` (comma-separated files) |
+| vscode | `folder` (workspace root; none → no folder open), `open` (comma-separated files) |
 | explorer | `path` (start directory), `hidden` (show dotfiles, default `true`) |
 | browser | `url` |
 

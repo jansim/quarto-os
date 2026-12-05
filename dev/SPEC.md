@@ -82,7 +82,7 @@ Window attributes (all optional):
 | `theme` | `light` / `dark` chrome for this window |
 | `state` | `normal` / `minimized` / `maximized` (desktop only) |
 | terminal | `cwd`, `run` (command typed after the shell starts; `;`-separated ok) |
-| vscode | `folder` (workspace root), `open` (comma-separated files relative to folder) |
+| vscode | `folder` (workspace root; absent → no folder open), `open` (comma-separated files relative to folder, else `~`) |
 | explorer | `path` (start dir), `hidden` (`true` shows dotfiles; default true) |
 | browser | `url` |
 
