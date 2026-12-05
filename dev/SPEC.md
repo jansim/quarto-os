@@ -30,6 +30,7 @@ _extensions/quarto-os/
   apps/terminal.js        apps   (ES module)
   apps/explorer.js        apps   (ES module)
   apps/vscode.js          apps   (ES module)
+  apps/folder-panel.js    apps   (ES module; macOS-style Open panel used by VS Code's Open Folder)
   apps/apps.css           apps   (lazy-loaded by the apps themselves)
   vendor/xterm/...        apps   (xterm.js + fit addon + css, vendored)
   vm/vm.js                vm     (ES module)
