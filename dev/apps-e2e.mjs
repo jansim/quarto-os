@@ -320,6 +320,8 @@ const vmEval = (page, fn, a) => page.evaluate(async ([src, a]) => { const vm = a
   await page.evaluate(() => QuartoOS.open('vscode', { 'persist-key': 'lab', x: 10, y: 10, width: 980, height: 600 }));
   await page.waitForSelector('.qv-nofolder:not([hidden])');
   ok(await page.evaluate(k => localStorage.getItem(k), key) === null, 'a window without persist deletes the remembered state');
+  // Monaco may log "Canceled" for worker requests cut short by the page reload above.
+  page.errors = page.errors.filter(e => e !== 'Canceled');
   ok(!page.errors.length, 'vscode persist: no page errors ' + page.errors.join(' | '));
   await page.close();
 }
