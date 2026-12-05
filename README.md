@@ -72,8 +72,9 @@ Click to run: `python3 --version`{.os-run target="shell"}
 | `#id` | Target for `.os-run` snippets and launchers |
 | `theme` | `light` / `dark` chrome |
 | `state` | `normal` / `minimized` / `maximized` (desktop only) |
+| `persist`, `persist-key` | `false` opts out of remembered views; name to remember the view under |
 | terminal | `cwd`, `run` (command typed once the shell is ready; `;`-separated ok) |
-| vscode | `folder` (workspace root; none → no folder open), `open` (comma-separated files), `terminal`, `run`, `view` (`explorer`/`scm`), `sidebar`, `persist` (`true`, `12h`, `7d`, …), `persist-key` |
+| vscode | `folder` (workspace root; none → no folder open), `open` (comma-separated files), `terminal`, `run`, `view` (`explorer`/`scm`), `sidebar` |
 | explorer | `path` (start directory), `hidden` (show dotfiles, default `true`) |
 | browser | `url` |
 
@@ -90,13 +91,15 @@ quarto-os:
     memory: 512           # guest RAM in MiB
     boot-timeout: 120000  # milliseconds
     network: true         # guest internet via a Wisp relay (true, false or wss:// URL)
-    persist: false        # keep VM file changes across reloads (IndexedDB)
-    cache-id: quarto-os   # IndexedDB name for those changes
     autoboot: false       # boot on page load instead of on first VM window
+    files:                # written into a fresh VM before setup (content or src URL)
+      - path: ~/repo/README.md
+        content: |
+          # My project
     setup: |              # bash script run once per fresh VM before apps attach
-      mkdir -p ~/repo
-  vscode:
-    persist: false        # remember VS Code's folder/editors/layout (true = 7 days, or 12h, 30d, …)
+      git -C ~/repo init -q
+  persist: false          # keep files + window views between visits: true (7 days), 30d, never,
+                          # or {files, views, expires, id}; expired data is deleted
 ```
 
 The full reference is on the [docs site](https://jansim.github.io/quarto-os/#reference).
@@ -120,8 +123,9 @@ The full reference is on the [docs site](https://jansim.github.io/quarto-os/#ref
   relay (`wss://…`) if installs fail. Lessons can also bake tools into the image (below).
 - The VM works on ordinary static hosts, including GitHub Pages. It needs no
   cross-origin isolation headers or service worker.
-- Changes are temporary by default. `persist: true` keeps the guest's file changes
-  (home and installed packages) in IndexedDB; setup reruns only if its script changed.
+- Changes are temporary by default. `persist` keeps the guest's file changes (home and
+  installed packages, IndexedDB) and each window's view (localStorage) for a set time;
+  `vm.files` and `vm.setup` rerun only if they changed.
 
 Limitations: needs a browser with
 [JSPI](https://github.com/WebAssembly/js-promise-integration) (Chrome/Edge 137+,

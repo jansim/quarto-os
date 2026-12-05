@@ -331,39 +331,78 @@ const vmEval = (page, fn, a) => page.evaluate(async ([src, a]) => { const vm = a
   ok(!page.errors.length, 'vscode start-up options: no page errors ' + page.errors.join(' | '));
   await page.close();
 }
+// ------------------------------------------------------------------ persist: views (mock VM)
 {
-  // persist: the folder, editors and layout come back after a reload; off or expired → deleted.
   const page = await newPage('apps-test.html?boot=0');
-  const key = await page.evaluate(() => 'quarto-os:vscode:' + location.pathname + '#lab');
-  await page.evaluate(k => { localStorage.setItem('quarto-os:vscode:/old#x', JSON.stringify({ v: 1, exp: Date.now() - 1 })); }, key);
-  await page.evaluate(() => QuartoOS.open('vscode', { persist: '1d', 'persist-key': 'lab', x: 10, y: 10, width: 980, height: 600 }));
-  await page.waitForSelector('.qv-nofolder:not([hidden])');
-  await page.waitForTimeout(300);
-  ok(await page.evaluate(() => localStorage.getItem('quarto-os:vscode:/old#x')) === null, 'expired remembered state is deleted');
-  await page.evaluate(() => QuartoOS.windows.find(w => w.app === 'vscode').instance.openFolder('~/repo'));
-  await page.evaluate(() => QuartoOS.windows.find(w => w.app === 'vscode').instance.openFile('/home/user/repo/hello.py'));
-  await page.evaluate(() => QuartoOS.windows.find(w => w.app === 'vscode').instance.openFile('/home/user/repo/README.md'));
-  await page.evaluate(() => QuartoOS.windows.find(w => w.app === 'vscode').instance.toggleTerminal(true));
-  await page.waitForTimeout(800);
-  const st = await page.evaluate(k => JSON.parse(localStorage.getItem(k)), key);
-  ok(st && st.folder === '/home/user/repo' && st.files.join() === '/home/user/repo/hello.py,/home/user/repo/README.md' && st.terminal === true
-    && st.exp > Date.now() + 23 * 36e5 && st.exp < Date.now() + 25 * 36e5, 'the state is stored with a one-day expiry');
+  const K = 'quarto-os:view:quarto-os:/dev/apps-test.html#';
+  const setPersist = p => page.evaluate(p => { QuartoOS.config.persist = p; }, p);
+  const win = app => `QuartoOS.windows.find(w => w.app === '${app}').instance`;
+  await page.evaluate(() => {
+    localStorage.setItem('quarto-os:view:old:/x#vscode', JSON.stringify({ exp: Date.now() - 1, state: {} }));
+    localStorage.setItem('quarto-os:view:other:/x#vscode', JSON.stringify({ exp: Date.now() + 864e5, state: {} }));
+  });
+  await setPersist('1d');
+  await page.evaluate(() => QuartoOS.open('vscode', { x: 10, y: 10, width: 700, height: 420 }));
+  await page.evaluate(() => QuartoOS.open('explorer', { path: '~', x: 720, y: 10, width: 540, height: 300 }));
+  await page.evaluate(() => QuartoOS.open('terminal', { cwd: '~', x: 720, y: 320, width: 540, height: 300 }));
+  await page.waitForFunction(() => QuartoOS.windows.every(w => w.instance), null, { timeout: 30000 });
+  await page.evaluate(() => Promise.all(QuartoOS.windows.map(w => w.instance.ready)));
+  ok(await page.evaluate(() => localStorage.getItem('quarto-os:view:old:/x#vscode')) === null
+    && await page.evaluate(() => localStorage.getItem('quarto-os:view:other:/x#vscode')) !== null, 'expired view state is deleted; other pages\' state is kept');
+  await page.evaluate(`${win('vscode')}.openFolder('~/repo')`);
+  await page.evaluate(`${win('vscode')}.openFile('/home/user/repo/hello.py')`);
+  await page.evaluate(`${win('vscode')}.openFile('/home/user/repo/README.md')`);
+  await page.evaluate(`${win('vscode')}.toggleTerminal(true)`);
+  await page.evaluate(`${win('explorer')}.navigate('~/repo/src')`);
+  await page.locator('.qos-explorer .qx-tb-hidden').click();
+  await page.locator('.qos-term').first().click();
+  await page.keyboard.type('cd repo/src\n');
+  await page.waitForTimeout(1200);
+  const st = await page.evaluate(K => Object.fromEntries(['vscode', 'explorer', 'terminal'].map(a => [a, JSON.parse(localStorage.getItem(K + a))])), K);
+  ok(st.vscode && st.vscode.state.folder === '/home/user/repo' && st.vscode.state.files.join() === '/home/user/repo/hello.py,/home/user/repo/README.md'
+    && st.vscode.exp > Date.now() + 23 * 36e5 && st.vscode.exp < Date.now() + 25 * 36e5, 'VS Code view state is stored with a one-day expiry');
+  ok(st.explorer && st.explorer.state.path === '/home/user/repo/src' && st.explorer.state.hidden === false, 'Files stores its folder and options');
+  ok(st.terminal && st.terminal.state.cwd === '~/repo/src', 'the terminal stores its working directory');
   await page.reload();
   await page.waitForFunction(() => window.QuartoOS);
-  await page.evaluate(() => QuartoOS.open('vscode', { persist: '1d', 'persist-key': 'lab', x: 10, y: 10, width: 980, height: 600 }));
+  await setPersist('1d');
+  await page.evaluate(() => QuartoOS.open('vscode', { x: 10, y: 10, width: 700, height: 420 }));
+  await page.evaluate(() => QuartoOS.open('explorer', { path: '~', x: 720, y: 10, width: 540, height: 300 }));
+  await page.evaluate(() => QuartoOS.open('terminal', { cwd: '~', x: 720, y: 320, width: 540, height: 300 }));
   await page.waitForFunction(() => document.querySelectorAll('.qv-tab').length === 2, null, { timeout: 60000 });
-  await page.waitForTimeout(800);
-  ok((await page.textContent('.qv-sec-title:visible')) === 'REPO', 'a reload reopens the remembered folder');
-  ok((await texts(page, '.qv-tab-label')).join() === 'hello.py,README.md' && (await texts(page, '.qv-tab.on .qv-tab-label')).join() === 'README.md', 'and its editors, with the same active tab');
-  ok(await page.locator('.qv-panel:not([hidden])').count() === 1, 'and the terminal panel');
+  await page.waitForTimeout(1500);
+  ok((await page.textContent('.qv-sec-title:visible')) === 'REPO' && (await texts(page, '.qv-tab-label')).join() === 'hello.py,README.md'
+    && (await texts(page, '.qv-tab.on .qv-tab-label')).join() === 'README.md' && await page.locator('.qv-panel:not([hidden])').count() === 1,
+    'a reload restores VS Code: folder, editors, active tab, terminal');
+  ok(await page.evaluate(`${win('explorer')}.path`) === '/home/user/repo/src' && await page.locator('.qos-explorer .qx-row[data-name=".hidden"], .qos-explorer .qx-row[data-name^="."]').count() === 0,
+    'and Files: folder and hidden-files setting');
+  ok((await page.textContent('.qos-term .xterm-rows')).includes('~/repo/src$'), 'and the terminal starts in its last directory');
+  // a window can opt out; views: false forgets this page's views
+  await page.evaluate(() => QuartoOS.windows.find(w => w.app === 'explorer').close());
+  await page.evaluate(() => QuartoOS.open('explorer', { persist: false, x: 720, y: 10, width: 540, height: 300 }));
+  await page.waitForTimeout(600);
+  ok(await page.evaluate(K => localStorage.getItem(K + 'explorer'), K) === null && await page.evaluate(`${win('explorer')}.path`) === '/home/user', 'persist=false on a window ignores and deletes its state');
   await page.waitForTimeout(2000);
-  await page.evaluate(() => QuartoOS.windows.find(w => w.app === 'vscode').close());
-  await page.evaluate(() => QuartoOS.open('vscode', { 'persist-key': 'lab', x: 10, y: 10, width: 980, height: 600 }));
-  await page.waitForSelector('.qv-nofolder:not([hidden])');
-  ok(await page.evaluate(k => localStorage.getItem(k), key) === null, 'a window without persist deletes the remembered state');
-  // Monaco may log "Canceled" for worker requests cut short by the page reload above.
+  await page.reload();
+  await page.waitForFunction(() => window.QuartoOS);
+  await setPersist({ files: false, views: false });
+  await page.evaluate(() => QuartoOS.vm());
+  await page.waitForTimeout(300);
+  ok(await page.evaluate(K => localStorage.getItem(K + 'vscode'), K) === null && await page.evaluate(() => localStorage.getItem('quarto-os:view:other:/x#vscode')) !== null,
+    'turning views off deletes this id\'s views only');
+  // Monaco may log "Canceled" for worker requests cut short by a reload.
   page.errors = page.errors.filter(e => e !== 'Canceled');
-  ok(!page.errors.length, 'vscode persist: no page errors ' + page.errors.join(' | '));
+  ok(!page.errors.length, 'persist views: no page errors ' + page.errors.join(' | '));
+  await page.close();
+}
+{
+  // seeding (mock VM): vm.files are written before the apps attach
+  const page = await newPage('apps-test.html?boot=0');
+  await page.evaluate(() => { QuartoOS.config.vm.files = [{ path: '~/lesson/task.md', content: '# Task\n' }]; });
+  await page.evaluate(() => QuartoOS.open('vscode', { folder: '~/lesson', open: 'task.md', x: 10, y: 10, width: 700, height: 420 }));
+  await page.waitForFunction(() => document.querySelectorAll('.qv-tab').length === 1, null, { timeout: 60000 });
+  ok((await texts(page, '.qv-tree .qv-label')).join() === 'task.md', 'vm.files seeds files the apps can open');
+  ok(!page.errors.length, 'seeding: no page errors ' + page.errors.join(' | '));
   await page.close();
 }
 
@@ -406,6 +445,54 @@ if (REAL) {
   ok((await texts(page, '.qos-explorer .qx-row')).join(',').includes('a.txt'), 'real VM: explorer lists files');
   ok((await page.textContent('.qv-sb-branch')).length > 0, 'real VM: VS Code shows the branch');
   await shot(page, 'real');
+  await page.close();
+}
+
+// ------------------------------------------------------------------ real VM: persist files, expiry, seeding
+if (REAL) {
+  const page = await newPage('apps-test.html?vm=real');
+  const id = 'e2e-' + Date.now();
+  const cfg = (persist, files) => page.evaluate(([persist, files]) => {
+    QuartoOS.config.persist = persist;
+    QuartoOS.config.vm.files = files;
+    QuartoOS.config.vm.setup = 'cd ~/seed && ./hello.sh > out.txt';
+  }, [persist, files]);
+  const FILES = [
+    { path: '~/seed/hello.sh', content: '#!/bin/sh\necho seeded-$((6*7))\n', executable: true },
+    { path: '~/seed/page.html', src: 'apps-test.html' },
+    { path: '~/seed/empty/' },
+  ];
+  await cfg({ files: true, views: false, expires: '1d', id }, FILES);
+  const r = await vmEval(page, async vm => (await vm.exec('cat ~/seed/out.txt; head -c 15 ~/seed/page.html; echo; test -d ~/seed/empty && echo dir-ok')).output);
+  ok(r.includes('seeded-42') && r.includes('<!doctype html>') && r.includes('dir-ok'), 'real VM: vm.files (content, src, folders, executable) are written before vm.setup runs');
+  const stamp = await page.evaluate(id => JSON.parse(localStorage.getItem('quarto-os:disk:' + id)), id);
+  ok(stamp && stamp.exp > Date.now() + 23 * 36e5 && stamp.exp < Date.now() + 25 * 36e5, 'real VM: the disk gets a one-day expiry');
+  await vmEval(page, async vm => { await vm.exec('rm ~/seed/out.txt; echo kept > ~/keep.txt'); await vm.save(); });
+  await page.reload();
+  await page.waitForFunction(() => window.QuartoOS);
+  await cfg({ files: true, views: false, expires: '1d', id }, FILES);
+  const r2 = await vmEval(page, async vm => (await vm.exec('cat ~/keep.txt; test -e ~/seed/out.txt && echo setup-reran || echo setup-skipped')).output);
+  ok(r2.includes('kept') && r2.includes('setup-skipped'), 'real VM: file changes survive a reload; seeding does not run again');
+  await page.reload();   // leaving the page restarts the lifetime, so expire it before the next VM starts
+  await page.waitForFunction(() => window.QuartoOS);
+  await page.evaluate(id => localStorage.setItem('quarto-os:disk:' + id, JSON.stringify({ exp: Date.now() - 1 })), id);
+  await cfg({ files: true, views: false, expires: '1d', id }, FILES);
+  const r3 = await vmEval(page, async vm => (await vm.exec('test -e ~/keep.txt && echo still-there || echo gone; cat ~/seed/out.txt')).output);
+  ok(r3.includes('gone') && r3.includes('seeded-42'), 'real VM: an expired disk is deleted and the VM is seeded afresh');
+  await page.reload();
+  await page.waitForFunction(() => window.QuartoOS);
+  await page.evaluate(id => { QuartoOS.config.persist = false; QuartoOS.config.vm.cacheId = id; }, id);
+  await vmEval(page, vm => vm.exec('true'));
+  ok(await page.evaluate(id => localStorage.getItem('quarto-os:disk:' + id), id) !== null, 'real VM: a page that does not persist leaves the stored disk alone');
+  await page.evaluate(() => { delete QuartoOS.config.vm.cacheId; });
+  await page.evaluate(id => { QuartoOS.config.persist = { files: false, id }; }, id);
+  await page.reload();
+  await page.waitForFunction(() => window.QuartoOS);
+  await page.evaluate(id => { QuartoOS.config.persist = { files: false, id }; }, id);
+  await vmEval(page, vm => vm.exec('true'));
+  const dbs = await page.evaluate(() => indexedDB.databases().then(l => l.map(d => d.name)));
+  ok(await page.evaluate(id => localStorage.getItem('quarto-os:disk:' + id), id) === null && !dbs.includes(`kwdisk:${id}-v1`), 'real VM: turning files off deletes the stored disk');
+  ok(!page.errors.length, 'real VM persist: no page errors ' + page.errors.join(' | '));
   await page.close();
 }
 

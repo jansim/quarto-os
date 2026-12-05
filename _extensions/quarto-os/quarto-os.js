@@ -61,6 +61,7 @@ class Win {
     this.app = opts.app || 'content';
     this.def = apps[this.app] || { title: this.app, icon: ICONS.content, size: [560, 360] };
     this.el = el;
+    this.autoId = !el.id;
     this.id = el.id || (el.id = 'qos-win-' + (++uid));
     this.l = {};
     this.instance = null;
@@ -634,6 +635,7 @@ function open(app, opts) {
   if (opts.id) { el.id = opts.id; delete opts.id; }
   host.el.appendChild(el);
   const win = new Win(el, opts, host);
+  win.launched = true;
   anim(el, [{ transform: 'scale(.94)', opacity: 0 }, { transform: 'none', opacity: 1 }], 200);
   win.focus(true);
   if (host.desk && !inView(host.desk.el)) scrollTo(host.desk.el, 'nearest');
@@ -711,7 +713,7 @@ const loadCSS = url => load(url, u => { const l = D.createElement('link'); l.rel
 let vmP = null;
 function vm() {
   if (vmP) return vmP;
-  vmP = import(baseUrl + 'vm/vm.js').then(m => m.createVM(config.vm || {}, { baseUrl }));
+  vmP = import(baseUrl + 'vm/vm.js').then(m => m.createVM(config.vm || {}, { baseUrl, persist: config.persist }));
   // Boot progress is shown inside each app window (terminal, editor, explorer).
   vmP.catch(() => { vmP = null; });
   return vmP;

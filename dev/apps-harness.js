@@ -16,6 +16,8 @@ const APPS = {
 
 class Win {
   constructor(app, opts, container) {
+    this.autoId = !opts.id;
+    this.launched = true;
     this.id = opts.id || 'w' + (++Win.n);
     this.app = app;
     this.opts = opts;
@@ -96,8 +98,8 @@ const QuartoOS = window.QuartoOS = {
   vm() {
     if (!vmP) {
       vmP = params.get('vm') === 'real'
-        ? import(baseUrl + 'vm/vm.js').then(m => m.createVM(QuartoOS.config.vm, { baseUrl }))
-        : import('./apps-mock-vm.js').then(m => m.createVM(QuartoOS.config.vm, { baseUrl }));
+        ? import(baseUrl + 'vm/vm.js').then(m => m.createVM(QuartoOS.config.vm, { baseUrl, persist: QuartoOS.config.persist }))
+        : import('./apps-mock-vm.js').then(m => m.createVM(QuartoOS.config.vm, { baseUrl, persist: QuartoOS.config.persist }));
     }
     return vmP;
   },

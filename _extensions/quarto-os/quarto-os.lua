@@ -203,6 +203,16 @@ local function yaml_block(text, path)
   for l in (text .. "\n"):gmatch("([^\n]*)\n") do lines[#lines + 1] = l:gsub("\r$", "") end
   local stack = {}
   for i, line in ipairs(lines) do
+    -- list items ("- key: …") become path segments "#1", "#2", … under their key
+    local dash, after = line:match("^(%s*%-%s+)(.*)$")
+    if dash then
+      local lind = #dash:match("^(%s*)")
+      while #stack > 0 and (stack[#stack].ind > lind or (stack[#stack].item and stack[#stack].ind >= lind)) do table.remove(stack) end
+      local parent = stack[#stack]
+      if parent then parent.n = (parent.n or 0) + 1 end
+      stack[#stack + 1] = { ind = lind, key = "#" .. (parent and parent.n or 1), item = true }
+      line = string.rep(" ", #dash) .. after
+    end
     local ind, key, rest = line:match("^(%s*)([%w_%-]+):%s*(.-)%s*$")
     if key then
       ind = #ind
@@ -269,7 +279,11 @@ local function meta2lua(m, path)
   elseif t == "Blocks" then return raw_lookup(path) or blocks2txt(m)
   elseif t == "List" then
     local out = { __array = true }
-    for i, x in ipairs(m) do out[i] = meta2lua(x, path) end
+    for i, x in ipairs(m) do
+      local p = { table.unpack(path) }
+      p[#p + 1] = "#" .. i
+      out[i] = meta2lua(x, p)
+    end
     return out
   elseif t == "table" or t == "Meta" then
     local out = {}

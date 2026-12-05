@@ -273,6 +273,8 @@ All attributes are optional.
 | `#id` | An id, e.g. `{#t1 .os-window …}`; used as `target` by run snippets and launchers |
 | `theme` | `light` or `dark` window chrome (default from the document option `quarto-os: theme`) |
 | `state` | `normal`, `minimized` or `maximized` (inside a desktop) |
+| `persist` | `false` opts this window out of the page's remembered views (see [Persistence and seeding](#persistence)) |
+| `persist-key` | Name the window's view is remembered under. Default: its `#id`; for windows opened from a dock or launcher, the app's name |
 
 #### App-specific attributes
 
@@ -286,8 +288,6 @@ All attributes are optional.
 | | `run` | Command typed into the integrated terminal once its shell is ready (opens the terminal) |
 | | `view` | Side bar view shown first: `explorer` (default) or `scm` (Source Control) |
 | | `sidebar` | `false` starts with the side bar hidden, `true` always shows it |
-| | `persist` | Remember the open folder, editors and layout across reloads, e.g. `true` (7 days), `12h`, `30d`, `false`. Overrides `vscode.persist` (see [Document options](#document-options)) |
-| | `persist-key` | Name to remember this window's state under (default: its `#id`), so two editors on a page don't share it |
 | `explorer` | `path` | Start directory |
 | | `hidden` | Show dotfiles such as `.git` (default `true`) |
 | `browser` | `url` | Page shown in the window (see [Limitations](#limitations) for third-party sites) |
@@ -369,13 +369,16 @@ quarto-os:
     memory: 512           # guest RAM in MiB
     boot-timeout: 120000  # milliseconds
     network: true         # guest internet for on-demand installs (true | false | wss:// relay)
-    persist: false        # keep file changes across reloads (IndexedDB)
-    cache-id: quarto-os   # IndexedDB cache name
     autoboot: false       # boot on page load instead of on the first VM window
+    files:                # files written into a fresh VM, before `setup` runs
+      - path: ~/repo/README.md
+        content: |
+          # My project
+      - path: ~/repo/data.csv
+        src: data/data.csv  # copied from the site (list it under `resources:`)
     setup: |              # bash script, run once per fresh VM as `user`
-      mkdir -p ~/repo
-  vscode:
-    persist: false        # remember VS Code's folder, editors and layout (e.g. 7d)
+      git -C ~/repo init -q
+  persist: false          # remember files and window views between visits (true | 30d | {…})
 ```
 
 | Option | Default | Meaning |
@@ -385,11 +388,49 @@ quarto-os:
 | `vm.memory` | `512` | Guest RAM in MiB (128–2048) |
 | `vm.boot-timeout` | `120000` | Maximum boot time in milliseconds |
 | `vm.network` | `true` | Guest internet through a [Wisp](https://github.com/MercuryWorkshop/wisp-protocol) relay, used to install missing commands: `true` (unkernel's relay, known origins only), `false`, or your relay's `wss://` URL |
-| `vm.persist` | `false` | Keep the guest's file changes (home, installed packages) in IndexedDB. They are written about every second; `await vm.save()` flushes at once |
-| `vm.cache-id` | `quarto-os` | Cache name; use separate ids for unrelated lessons |
 | `vm.autoboot` | `false` | Boot the VM as soon as the page loads |
+| `vm.files` | — | Files to create in a fresh VM before `vm.setup` runs: a list of `path` plus either `content` (text) or `src` (a URL relative to the page, e.g. a file listed under Quarto's `resources:`). A `path` ending in `/` makes a folder; `executable: true` marks a file executable |
 | `vm.setup` | — | Shell script run once in a fresh VM before any app attaches. Perfect for `git config`, sample files and folders |
-| `vscode.persist` | `false` | Remember each VS Code window's open folder, open editors, side bar view and terminal across reloads, in the browser's `localStorage`. `true` keeps it for 7 days; or give a lifetime such as `30m`, `12h`, `7d`, `2w` (a bare number means days). The lifetime restarts on every change; expired state is deleted the next time a VS Code window opens, and turning the option off deletes it at once. Unsaved edits are not kept, and file contents only survive with `vm.persist` |
+| `persist` | `false` | What the page remembers between visits, and for how long; see [Persistence and seeding](#persistence) |
+| `vm.persist`, `vm.cache-id` | `false`, `quarto-os` | Older spelling of `persist: {files: true, views: false, expires: never, id: …}`; still supported |
+
+### Persistence and seeding {#persistence}
+
+By default every visit starts from the same fresh machine. Two things can be kept
+between visits, each in the reader's own browser:
+
+- **files**: the VM's file changes (home folder, installed packages), in IndexedDB.
+  They are written about every second; `await vm.save()` flushes at once. Running
+  processes always start fresh.
+- **views**: each window's app state, in `localStorage`. VS Code remembers its
+  folder, open editors, active tab, side bar view and terminal panel. Files remembers
+  its folder, view, sorting and hidden-files setting. A terminal starts its shell in
+  the directory it was last in.
+
+```yaml
+quarto-os:
+  persist: true           # files and views, kept for 7 days after the last visit
+  persist: 30d            # the same, kept for 30 days ("never" keeps them)
+  persist:                # or choose
+    files: true
+    views: true
+    expires: 7d           # 30m, 12h, 7d, 2w, a number of days, or never
+    id: git-lesson        # storage name; give unrelated lessons their own
+```
+
+The lifetime restarts on every visit. Anything older is deleted the next time a page
+on the site starts the VM. Setting `files: false` or `views: false` explicitly (with the
+same `id`) deletes what that `id` had kept at once; pages that simply don't persist leave
+other pages' data alone. Unsaved edits in the editor are not kept. `await (await QuartoOS.vm()).reset()`
+forgets everything for the page's `id` and reloads it fresh.
+
+A remembered view wins over the window's attributes (`folder`, `path`, `cwd`, …); those
+describe the *first* visit. If a remembered folder or file no longer exists (say, with
+`views` but not `files`), the window falls back to its attributes.
+
+**Seeding.** `vm.files` and `vm.setup` prepare a fresh machine: the files are written,
+then the script runs, before any app attaches. With `files` persistence they run once;
+they run again (on top of the kept files) when you change them.
 
 ### JavaScript API
 
@@ -425,8 +466,9 @@ it with `apk`, as on [unkernel.dev](https://unkernel.dev). Installing needs the 
 network (`vm.network`); a lesson that must work offline can bake its tools into the
 image with `node dev/vm/build.mjs --packages "…"`.
 
-**Persistence.** Changes vanish on reload unless `vm.persist` is enabled. The guest's
-file changes then go to IndexedDB about every second; running processes start fresh.
+**Persistence.** Changes vanish on reload unless [`persist`](#persistence) keeps them.
+The guest's file changes then go to IndexedDB about every second; running processes
+start fresh.
 
 **Lazy loading and static hosting.** Content windows load only the small core. The VM,
 xterm.js and Monaco load when apps need them, and the guest image is read in pieces
@@ -438,7 +480,8 @@ a service worker. Host the VM assets with your site and it works offline.
 - **Prepare the machine with `vm.setup`.** Configure `git` identities (the default is
   `Student <student@example.com>`, so commits work out of the box), create folders
   and starter files so every student starts from exactly the same state. A reload gives
-  everyone a fresh, clean machine (unless you enable `persist`).
+  everyone a fresh, clean machine (unless you enable [`persist`](#persistence)).
+  Starter files can also go in `vm.files`, copied from text or from your site.
 - **Make the invisible visible.** Put a terminal next to an Explorer with hidden files
   shown: students *see* `.git` appear after `git init` and files vanish when they switch
   branches. The [git lesson](examples/git-lesson.qmd) is built around this.

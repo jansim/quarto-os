@@ -4,7 +4,7 @@
 import {
   h, ICONS, iconEl, loadAppCSS, mountRoot, listen, errMsg, expandHome, tildify, join, dirname, basename,
   extname, isInside, shq, IMAGE_EXT, looksBinary, showMenu, dialog, copyText, openApp, onResize,
-  watchManager, debounce, isMac,
+  watchManager, debounce, isMac, viewStore,
 } from './common.js';
 import { createTerminal } from './terminal.js';
 import { openFolderPanel } from './folder-panel.js';
@@ -134,33 +134,6 @@ function unquoteGit(p) {
   return new TextDecoder().decode(new Uint8Array(bytes));
 }
 
-// ------------------------------------------------------------------ remembered window state (opt-in)
-// `persist` (window attribute, or `quarto-os: vscode: persist:` for the whole page) keeps the open
-// folder, editors and layout in localStorage. Each entry carries an expiry and is deleted once it
-// has passed (checked whenever any VS Code window mounts); turning the option off deletes it at once.
-const STATE_PREFIX = 'quarto-os:vscode:';
-const DAY = 864e5;
-const UNITS = { m: 6e4, h: 36e5, d: DAY, w: 7 * DAY };
-/** true → 7 days; '30m' / '12h' / '7d' / '2w'; a bare number means days; false / 0 / none → off. */
-export function parseTTL(v) {
-  if (v == null || v === false || v === '' || v === 'false' || v === 'no' || v === 'off') return 0;
-  if (v === true || v === 'true' || v === 'yes' || v === 'on') return 7 * DAY;
-  const m = String(v).trim().match(/^(\d+(?:\.\d+)?)\s*([mhdw]?)$/i);
-  return m ? +m[1] * UNITS[(m[2] || 'd').toLowerCase()] : 0;
-}
-function storage() { try { return window.localStorage; } catch (e) { return null; } }
-function sweepStates(now = Date.now()) {
-  const ls = storage();
-  if (!ls) return;
-  for (let i = ls.length - 1; i >= 0; i--) {
-    const k = ls.key(i);
-    if (!k || !k.startsWith(STATE_PREFIX)) continue;
-    let exp = 0;
-    try { exp = +JSON.parse(ls.getItem(k)).exp || 0; } catch (e) { /* corrupt: drop it */ }
-    if (exp <= now) ls.removeItem(k);
-  }
-}
-
 const STATUS_WORD = { M: 'Modified', A: 'Index Added', D: 'Deleted', R: 'Renamed', C: 'Copied', U: 'Untracked', '!': 'Conflict' };
 let uriSeq = 0;
 
@@ -182,37 +155,17 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
   const tabs = [];
   let active = null;
 
-  // ---------------------------------------------------------------- remembered state
-  const pageCfg = (os && os.config && os.config.vscode) || {};
-  const ttl = parseTTL(opts.persist !== undefined ? opts.persist : pageCfg.persist);
-  const authoredId = win.el && win.el.id && !/^qos-win-\d+$/.test(win.el.id) ? win.el.id : '';
-  const stateKey = STATE_PREFIX + location.pathname + '#' + (opts.persistKey || opts['persist-key'] || authoredId || 'vscode');
-  let restoring = true;
-  sweepStates();
-  if (!ttl) { const ls = storage(); if (ls) ls.removeItem(stateKey); }
-  function loadState() {
-    const ls = ttl && storage();
-    if (!ls) return null;
-    try {
-      const s = JSON.parse(ls.getItem(stateKey));
-      return s && s.v === 1 && s.exp > Date.now() ? s : null;
-    } catch (e) { return null; }
-  }
-  function saveState() {
-    const ls = ttl && !restoring && !disposed && vm && storage();
-    if (!ls) return;
-    const s = {
-      v: 1, exp: Date.now() + ttl, folder,
-      files: tabs.filter(t => t.kind !== 'diff' && !t.deleted).map(t => t.path),
-      active: active && active.kind !== 'diff' ? active.path : null,
-      view: viewScm.hidden ? 'explorer' : 'scm',
-      sidebar: !root.classList.contains('qv-side-hidden'),
-      terminal: !panel.hidden,
-    };
-    try { ls.setItem(stateKey, JSON.stringify(s)); } catch (e) { /* quota / private mode */ }
-  }
-  const saveStateSoon = debounce(saveState, 300);
-  if (ttl) { addEventListener('pagehide', saveState); offs.push(() => removeEventListener('pagehide', saveState)); }
+  // ---------------------------------------------------------------- remembered view (persist: views)
+  let store = null, restoring = true;
+  const viewState = () => ({
+    folder,
+    files: tabs.filter(t => t.kind !== 'diff' && !t.deleted).map(t => t.path),
+    active: active && active.kind !== 'diff' ? active.path : null,
+    view: viewScm.hidden ? 'explorer' : 'scm',
+    sidebar: !root.classList.contains('qv-side-hidden'),
+    terminal: !panel.hidden,
+  });
+  function saveStateSoon() { if (store && !restoring && !disposed) store.saveSoon(viewState); }
 
   // ---------------------------------------------------------------- skeleton
   const actBtn = (view, icon, title) => h('div.qv-act', { 'data-view': view, title, role: 'tab', html: ICONS[icon] });
@@ -479,8 +432,10 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     if (disposed) return;
     home = vm.home || home;
     wm = watchManager(vm);
-    // Start-up state: what the page asked for, or what this window remembered last time.
-    const saved = loadState();
+    // Start-up state: what this window remembered last time, else what the page asked for.
+    store = await viewStore(win, opts, os, 'vscode');
+    if (disposed) return;
+    const saved = store && store.load();
     const want = saved ? saved.folder : (opts.folder ? expandHome(String(opts.folder), home) : null);
     if (want) {
       const st = await vm.stat(want).catch(() => null);
@@ -520,7 +475,7 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     const run = !saved && opts.run ? String(opts.run) : '';
     if (saved ? saved.terminal : (truthy(opts.terminal) || run)) togglePanel(true, false, run);
     restoring = false;
-    saveState();
+    saveStateSoon();
   }
   function truthy(v) { return v === true || v === 'true' || v === '' || v === 'yes'; }
 
@@ -1410,6 +1365,7 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     closeFolder: () => ready.then(() => closeFolder()),
     pickFolder: () => ready.then(() => pickFolder()),
     dispose() {
+      if (store) { store.saveSoon(viewState); store.dispose(); }
       disposed = true;
       if (picker) picker.close();
       layout.remove();
