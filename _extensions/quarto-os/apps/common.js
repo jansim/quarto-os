@@ -384,3 +384,34 @@ export function watchManager(vm) {
     dispose() { for (const w of map.values()) { try { w.off && w.off(); } catch (e) { /* ignore */ } } map.clear(); },
   };
 }
+
+// ---------------------------------------------------------------- remembered views
+
+/**
+ * Where a window keeps its app state between visits (the page's `persist: views`), or null.
+ * The slot is named by the window's `persist-key`, else its `#id`, else (for windows opened from a
+ * dock or launcher) the app's name. `persist=false` on a window opts it out and forgets its state.
+ * Returns {load() → state | null, save(state), saveSoon(getState), clear()}.
+ */
+export async function viewStore(win, opts, os, app) {
+  let vm = null;
+  try { vm = await os.vm(); } catch (e) { return null; }
+  const { viewSlot } = await import('../vm/persist.js');
+  const id = win && win.el && win.el.id;
+  const name = opts['persist-key'] || opts.persistKey || (win && !win.autoId && id) || (win && win.launched ? app : id) || app;
+  const slot = viewSlot(vm && vm.persistence, name);
+  if (!slot) return null;
+  if (opts.persist === false || opts.persist === 'false') { slot.clear(); return null; }
+  let pending = null;
+  const flush = () => { if (pending) { const g = pending; pending = null; try { slot.save(g()); } catch (e) { console.warn('[quarto-os] view state', e); } } };
+  const later = debounce(flush, 300);
+  addEventListener('pagehide', flush);
+  return {
+    load: () => slot.load(),
+    save: state => slot.save(state),
+    /** Debounced save; getState() is called when it fires (and when the page is left). */
+    saveSoon(getState) { pending = getState; later(); },
+    clear: () => slot.clear(),
+    dispose() { later.cancel(); flush(); removeEventListener('pagehide', flush); },
+  };
+}

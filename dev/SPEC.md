@@ -30,9 +30,11 @@ _extensions/quarto-os/
   apps/terminal.js        apps   (ES module)
   apps/explorer.js        apps   (ES module)
   apps/vscode.js          apps   (ES module)
+  apps/folder-panel.js    apps   (ES module; macOS-style Open panel used by VS Code's Open Folder)
   apps/apps.css           apps   (lazy-loaded by the apps themselves)
   vendor/xterm/...        apps   (xterm.js + fit addon + css, vendored)
   vm/vm.js                vm     (ES module)
+  vm/persist.js           vm     (persist settings, expiry, view slots; shared with apps)
 dev/vm/build.mjs          vm     (builds vm-assets/: unkernel runtime, guest image, Monaco)
 dev/                      test harnesses (prefix your files: vm-*, core-*, apps-*)
 dev/server.mjs            shared static server WITH COOP/COEP headers + Range
@@ -82,7 +84,8 @@ Window attributes (all optional):
 | `theme` | `light` / `dark` chrome for this window |
 | `state` | `normal` / `minimized` / `maximized` (desktop only) |
 | terminal | `cwd`, `run` (command typed after the shell starts; `;`-separated ok) |
-| vscode | `folder` (workspace root; absent → no folder open), `open` (comma-separated files relative to folder, else `~`) |
+| vscode | `folder` (workspace root; absent → no folder open), `open` (comma-separated files relative to folder, else `~`), `terminal`, `run` (integrated terminal), `view` (`explorer`/`scm`), `sidebar` (`true`/`false`) |
+| any VM app | `persist` (`false` opts out of remembered views), `persist-key` (view slot name; default `#id`, launched windows: app name) |
 | explorer | `path` (start dir), `hidden` (`true` shows dotfiles; default true) |
 | browser | `url` |
 
@@ -126,11 +129,13 @@ quarto-os:
     memory: 512
     boot-timeout: 120000
     network: true         # Wisp relay for on-demand installs (true | false | wss:// URL)
-    persist: false        # keep VM file changes across reloads (IndexedDB)
-    cache-id: quarto-os   # IndexedDB name for those changes
     autoboot: false       # boot on page load instead of on first VM window
     setup: |              # bash script run once per (fresh) VM as `user` before apps attach
       mkdir -p ~/repo
+    files:                # [{path, content | src, executable}] written before setup, same once-marker
+      - { path: ~/repo/README.md, content: "# Hi" }
+  persist: false          # true | duration | {files, views, expires, id} — see vm/persist.js
+                          # (legacy vm.persist / vm.cache-id still read)
 ```
 
 ## DOM contract (Lua output → JS)
@@ -214,7 +219,8 @@ vm.exec(cmd, {cwd}) → Promise<{code, output}>   // sh -c as user, stdout+stder
 vm.mkdir(path); vm.remove(path /* recursive */); vm.rename(from, to)
 vm.watch(dir, cb) → unsubscribe   // cb(entries) when the listing changes (polling, nudged by 'activity')
 vm.save()         // with persist: flush file changes to IndexedDB now
-vm.reset()        // wipe the persisted changes and reload the page
+vm.reset()        // wipe the persisted files and views (this id) and reload the page
+vm.persistence    // {files, views, ttl (ms, Infinity = never), id}; apps use it via common.js viewStore()
 ```
 
 `~` in any path argument expands to `vm.home`. Errors reject with `Error`

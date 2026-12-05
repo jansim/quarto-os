@@ -3,7 +3,7 @@
 import {
   h, ICONS, iconEl, loadAppCSS, mountRoot, isDark, listen, errMsg, expandHome, tildify, join, dirname,
   basename, extname, isInside, uniqueName, fmtDate, fmtSize, kindOf, mtimeMs, IMAGE_EXT, looksBinary,
-  showMenu, dialog, copyText, openApp, onResize, watchManager, isMac,
+  showMenu, dialog, copyText, openApp, onResize, watchManager, isMac, viewStore,
 } from './common.js';
 
 // ------------------------------------------------------------------ icons (Finder-ish, flat)
@@ -40,7 +40,8 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
   let view = opts.view === 'icons' ? 'icons' : 'list';
   let showHidden = !(opts.hidden === false || opts.hidden === 'false');
   let sortKey = 'name', sortDir = 1, selected = null, renaming = null, pending = null;
-  let unwatch = null, favs = [];
+  let unwatch = null, favs = [], store = null;
+  const viewState = () => ({ path: cwd, view, hidden: showHidden, sort: [sortKey, sortDir] });
   const offs = [];
 
   // ---------------------------------------------------------------- DOM
@@ -98,6 +99,16 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     renderSidebar();
     vm.ls(home).then(setFavs).catch(() => {});
     offs.push(wm.watch(home, setFavs));
+    // What this window showed last time (persist: views), else what the page asked for.
+    store = await viewStore(win, opts, os, 'explorer');
+    if (disposed) return;
+    const saved = store && store.load();
+    if (saved) {
+      if (saved.view === 'icons' || saved.view === 'list') view = saved.view;
+      if (typeof saved.hidden === 'boolean') showHidden = saved.hidden;
+      if (Array.isArray(saved.sort)) [sortKey, sortDir] = saved.sort;
+      if (saved.path && await go(saved.path)) return;   // gone since (e.g. a fresh VM): fall through
+    }
     const start = expandHome(opts.path || '~', home);
     if (!(await go(start))) {
       await go(home);
@@ -189,6 +200,7 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
 
   function render() {
     if (!cwd) return;
+    if (store) store.saveSoon(viewState);
     const st = content.scrollTop;
     const list = visible();
     if (selected && !list.some(e => e.name === selected)) selected = null;
@@ -518,6 +530,7 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     navigate: p => go(p),
     focus() { content.focus({ preventScroll: true }); },
     dispose() {
+      if (store) store.dispose();
       disposed = true;
       if (unwatch) unwatch();
       if (renaming) renaming = null;

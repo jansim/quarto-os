@@ -1,6 +1,7 @@
 // In-memory mock of the Quarto OS VM API (see dev/SPEC.md "VM API").
 // Used by dev/apps-test.html to develop the apps without CheerpX.
 // Includes a toy line-based shell for sessions and a toy `git`.
+import { persistSettings, prepareStorage, clearStorage } from '../_extensions/quarto-os/vm/persist.js';
 
 const enc = new TextEncoder(), dec = new TextDecoder();
 const HOME = '/home/user';
@@ -449,9 +450,11 @@ class Session {
 
 // ------------------------------------------------------------------ VM
 class MockVM extends Emitter {
-  constructor(config) {
+  constructor(config, persist) {
     super();
     this.home = HOME;
+    this.persistence = persistSettings(persist, config);
+    prepareStorage(this.persistence);
     this.fs = new FS();
     this.git = new Git(this.fs);
     if (config.noIdent) this.git.ident = false;
@@ -465,6 +468,7 @@ class MockVM extends Emitter {
     r.commits.push({ hash: 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678', msg: 'Initial commit', tree: new Map(r.index), time: now() - 864e5 });
     this.fs.write(root + '/hello.py', dec.decode(this.fs.read(root + '/hello.py')).replace('world', 'Quarto'));
     this.fs.get(root + '/.git').mtime = now() - 864e5;
+    for (const f of config.files || []) if (f && f.path && f.content != null) this.fs.mkdir(parentOf(norm(f.path)), true), this.fs.write(norm(f.path), f.content);
     const bootMs = config.bootMs ?? 1800;
     const steps = config.fail ? ['Downloading CheerpX…', 'Checking cross-origin isolation…'] :
       ['Downloading CheerpX…', 'Connecting to disk image…', 'Booting Linux (12%)…', 'Booting Linux (48%)…', 'Booting Linux (97%)…', 'Starting quarto-os agent…'];
@@ -511,9 +515,9 @@ class MockVM extends Emitter {
     const off = this.on('activity', check);
     return () => { clearInterval(iv); off(); };
   }
-  reset() { location.reload(); }
+  async reset() { await clearStorage(this.persistence); location.reload(); }
 }
 
-export async function createVM(config = {}, { baseUrl } = {}) {
-  return new MockVM(config || {});
+export async function createVM(config = {}, { baseUrl, persist } = {}) {
+  return new MockVM(config || {}, persist);
 }

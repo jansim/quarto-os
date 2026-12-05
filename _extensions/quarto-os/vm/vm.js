@@ -3,6 +3,7 @@
 // Terminals are guest ptys; file operations and exec() are guest programs.
 
 import { ASSET_BASE } from '../apps/versions.js';
+import { persistSettings, prepareStorage, touchDisk, clearStorage } from './persist.js';
 
 const HOME = '/home/user';
 const ACTIVITY_DEBOUNCE = 300, ACTIVITY_MAX_WAIT = 1000, WATCH_POLL_MS = 3000;
@@ -70,17 +71,21 @@ class Session {
 }
 
 class VM {
-  constructor(config = {}) {
+  /** config: the page's `vm:` options; persist: its top-level `persist:` option (see persist.js). */
+  constructor(config = {}, { persist } = {}) {
     const pick = (camel, kebab, dflt) => config[camel] ?? config[kebab] ?? dflt;
-    const bool = (v) => v === true || v === 'true';
     const network = pick('network', 'network', true);
+    /** {files, views, ttl, id}: what is kept between visits, for how long (ms), under which name. */
+    this.persistence = persistSettings(persist, config);
+    const files = pick('files', 'files', null);
     this.config = {
       assetBase: String(pick('assetBase', 'asset-base', ASSET_BASE)),
       memory: Number(pick('memory', 'memory', 512)),
       bootTimeout: Number(pick('bootTimeout', 'boot-timeout', 120000)),
-      persist: bool(pick('persist', 'persist', false)),
-      cacheId: String(pick('cacheId', 'cache-id', 'quarto-os')),
+      persist: this.persistence.files,
+      cacheId: this.persistence.id,
       setup: String(pick('setup', 'setup', '') || ''),
+      files: Array.isArray(files) ? files.filter((f) => f && f.path) : [],
       network: network === false || network === 'false' ? false : network,
     };
     if (!Number.isInteger(this.config.memory) || this.config.memory < 128 || this.config.memory > 2048)
@@ -154,6 +159,7 @@ class VM {
     const support = await uk.checkSupport();
     if (!support.ok) throw new Error(`This browser cannot run the Linux VM (${support.problems.join('; ')}); use Chrome or Edge 137+, Firefox 153+ or Safari 27+`);
     const { network, persist, cacheId } = this.config;
+    await prepareStorage(this.persistence); // expired disks and views go before anything is opened
     let disks;
     if (persist) { // the first tab keeps changes, others get a temporary copy
       const owner = await new Promise((resolve) => navigator.locks.request(`quarto-os:${cacheId}`, { ifAvailable: true },
@@ -171,14 +177,48 @@ class VM {
     // Fetch git's files in the background, so the first git command is quick.
     this._k.exec('/bin/sh', ['-c', 'cd /tmp && git init -q .qos-warm && git -C .qos-warm status; rm -rf .qos-warm']).catch(() => {});
     await this._runSetup();
-    if (persist) addEventListener('pagehide', () => this.save());
+    if (persist) addEventListener('pagehide', () => { touchDisk(this.persistence); this.save(); });
   }
 
+  // Seeding: `vm.files` are written, then `vm.setup` runs, once per fresh VM (again if either changes).
   async _runSetup() {
-    const script = this.config.setup;
-    if (!script.trim()) return;
-    const marker = `${HOME}/.cache/quarto-os/setup-${hash(script)}`;
+    const { setup: script, files } = this.config;
+    if (!script.trim() && !files.length) return;
+    const marker = `${HOME}/.cache/quarto-os/setup-${hash(JSON.stringify(files) + '\0' + script)}`;
     if (await this._stat(marker)) return; // persisted VM: already done
+    let ok = await this._writeSeedFiles(files);
+    if (script.trim()) ok = (await this._runScript(script)) && ok;
+    if (ok) await this._exec(`mkdir -p ~/.cache/quarto-os && date > ${marker}`);
+  }
+
+  /** files: [{path, content} | {path, src (URL, relative to the page)}, executable?]. */
+  async _writeSeedFiles(files) {
+    let ok = true;
+    if (files.length) this._setStatus('Copying files…');
+    for (const f of files) {
+      const p = this._path(String(f.path));
+      try {
+        if (p.endsWith('/')) { await this._run(`mkdir ${p}`, 'mkdir', ['-p', '--', p]); continue; }
+        let data = f.content != null ? String(f.content) : null;
+        if (data == null && f.src) {
+          const r = await fetch(new URL(String(f.src), document.baseURI));
+          if (!r.ok) throw new Error(`HTTP ${r.status} for ${f.src}`);
+          data = new Uint8Array(await r.arrayBuffer());
+        }
+        if (data == null) throw new Error('needs content or src');
+        await this._run(`write ${p}`, '/bin/sh', ['-c', 'mkdir -p -- "$(dirname -- "$1")" && cat > "$1"', 'sh', p], { input: bytes(data) });
+        if (f.executable === true || f.executable === 'true') await this._run(`chmod ${p}`, 'chmod', ['+x', '--', p]);
+      } catch (e) {
+        ok = false;
+        console.warn(`[quarto-os vm] could not create ${p}:`, e.message || e);
+        this._setStatus(`Could not create ${p}`);
+      }
+    }
+    this._activity();
+    return ok;
+  }
+
+  async _runScript(script) {
     this._setStatus('Running setup script…');
     let partial = '';
     const onOutput = (text) => {
@@ -187,8 +227,8 @@ class VM {
       for (const l of lines) { console.log('[quarto-os setup]', l); this._setStatus(l); }
     };
     const r = await this._exec(script, { cwd: HOME, onOutput, shell: '/bin/bash' });
-    if (r.code === 0) await this._exec(`mkdir -p ~/.cache/quarto-os && date > ${marker}`);
-    else { console.warn(`[quarto-os vm] setup script failed (exit ${r.code})`); this._setStatus(`Setup script failed (exit ${r.code})`); }
+    if (r.code !== 0) { console.warn(`[quarto-os vm] setup script failed (exit ${r.code})`); this._setStatus(`Setup script failed (exit ${r.code})`); }
+    return r.code === 0;
   }
 
   // --- internal operations (usable before `ready`, e.g. by setup) ----------
@@ -347,15 +387,15 @@ class VM {
     return this.config.persist ? this._k.sync() : false;
   }
 
-  /** Deletes the persisted changes and reloads from the pristine guest image. */
+  /** Deletes everything this page keeps (file changes and window views) and reloads from the pristine guest image. */
   async reset() {
     await this._k?.stop();
-    await new Promise((resolve) => { const r = indexedDB.deleteDatabase(`kwdisk:${this.config.cacheId}-v1`); r.onsuccess = r.onerror = r.onblocked = resolve; });
+    await clearStorage(this.persistence);
     location.reload();
   }
 }
 
 /** Creates the shared machine; await vm.ready before using it. */
-export async function createVM(config) {
-  return new VM(config);
+export async function createVM(config, opts) {
+  return new VM(config, opts);
 }
