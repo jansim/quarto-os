@@ -280,7 +280,7 @@ All attributes are optional.
 |----------|----------|------------------------------------|
 | `terminal` | `cwd` | Working directory the shell starts in |
 | | `run` | Command typed after the shell has started; `;`-separated commands are fine |
-| `vscode` | `folder` | Workspace root shown in the editor's file tree. Without it VS Code starts with no folder open, and the reader picks one with **Open Folder** |
+| `vscode` | `folder` | Workspace root shown in the editor's file tree. Without it VS Code starts with no folder open, and the reader picks one with **Open Folder**: a macOS-style Open panel with places, a column browser, **New Folder** and *Go to folder* (type `/` or `~`, or press ⇧⌘G / Ctrl+Shift+G) |
 | | `open` | Comma-separated files (relative to `folder`, else to `~`) opened as tabs |
 | | `terminal` | `true` opens the integrated terminal at start |
 | | `run` | Command typed into the integrated terminal once its shell is ready (opens the terminal) |
