@@ -82,7 +82,7 @@ Window attributes (all optional):
 | `theme` | `light` / `dark` chrome for this window |
 | `state` | `normal` / `minimized` / `maximized` (desktop only) |
 | terminal | `cwd`, `run` (command typed after the shell starts; `;`-separated ok) |
-| vscode | `folder` (workspace root), `open` (comma-separated files relative to folder) |
+| vscode | `folder` (workspace root; absent → no folder open), `open` (comma-separated files relative to folder, else `~`), `terminal`, `run` (integrated terminal), `view` (`explorer`/`scm`), `sidebar` (`true`/`false`), `persist` (TTL: `true`=7d, `12h`, `7d`, …; overrides `vscode.persist`), `persist-key` |
 | explorer | `path` (start dir), `hidden` (`true` shows dotfiles; default true) |
 | browser | `url` |
 
@@ -131,6 +131,8 @@ quarto-os:
     autoboot: false       # boot on page load instead of on first VM window
     setup: |              # bash script run once per (fresh) VM as `user` before apps attach
       mkdir -p ~/repo
+  vscode:
+    persist: false        # localStorage state per window (folder, editors, layout) with expiry
 ```
 
 ## DOM contract (Lua output → JS)

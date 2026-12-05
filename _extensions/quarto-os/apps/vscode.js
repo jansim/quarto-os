@@ -133,6 +133,33 @@ function unquoteGit(p) {
   return new TextDecoder().decode(new Uint8Array(bytes));
 }
 
+// ------------------------------------------------------------------ remembered window state (opt-in)
+// `persist` (window attribute, or `quarto-os: vscode: persist:` for the whole page) keeps the open
+// folder, editors and layout in localStorage. Each entry carries an expiry and is deleted once it
+// has passed (checked whenever any VS Code window mounts); turning the option off deletes it at once.
+const STATE_PREFIX = 'quarto-os:vscode:';
+const DAY = 864e5;
+const UNITS = { m: 6e4, h: 36e5, d: DAY, w: 7 * DAY };
+/** true → 7 days; '30m' / '12h' / '7d' / '2w'; a bare number means days; false / 0 / none → off. */
+export function parseTTL(v) {
+  if (v == null || v === false || v === '' || v === 'false' || v === 'no' || v === 'off') return 0;
+  if (v === true || v === 'true' || v === 'yes' || v === 'on') return 7 * DAY;
+  const m = String(v).trim().match(/^(\d+(?:\.\d+)?)\s*([mhdw]?)$/i);
+  return m ? +m[1] * UNITS[(m[2] || 'd').toLowerCase()] : 0;
+}
+function storage() { try { return window.localStorage; } catch (e) { return null; } }
+function sweepStates(now = Date.now()) {
+  const ls = storage();
+  if (!ls) return;
+  for (let i = ls.length - 1; i >= 0; i--) {
+    const k = ls.key(i);
+    if (!k || !k.startsWith(STATE_PREFIX)) continue;
+    let exp = 0;
+    try { exp = +JSON.parse(ls.getItem(k)).exp || 0; } catch (e) { /* corrupt: drop it */ }
+    if (exp <= now) ls.removeItem(k);
+  }
+}
+
 const STATUS_WORD = { M: 'Modified', A: 'Index Added', D: 'Deleted', R: 'Renamed', C: 'Copied', U: 'Untracked', '!': 'Conflict' };
 let uriSeq = 0;
 
@@ -142,6 +169,7 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
   const root = mountRoot(win, 'qos-vscode');
   root.tabIndex = -1;   // clicks on non-focusable parts keep keyboard focus inside the window
   const explicitTitle = !!opts.title;
+  const defaultTitle = win.title || 'Code';
   const uriAuth = 'w' + (++uriSeq);
   const monacoReady = loadMonaco(os);
   monacoReady.catch(() => {});
@@ -152,6 +180,38 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
   const offs = [];
   const tabs = [];
   let active = null;
+
+  // ---------------------------------------------------------------- remembered state
+  const pageCfg = (os && os.config && os.config.vscode) || {};
+  const ttl = parseTTL(opts.persist !== undefined ? opts.persist : pageCfg.persist);
+  const authoredId = win.el && win.el.id && !/^qos-win-\d+$/.test(win.el.id) ? win.el.id : '';
+  const stateKey = STATE_PREFIX + location.pathname + '#' + (opts.persistKey || opts['persist-key'] || authoredId || 'vscode');
+  let restoring = true;
+  sweepStates();
+  if (!ttl) { const ls = storage(); if (ls) ls.removeItem(stateKey); }
+  function loadState() {
+    const ls = ttl && storage();
+    if (!ls) return null;
+    try {
+      const s = JSON.parse(ls.getItem(stateKey));
+      return s && s.v === 1 && s.exp > Date.now() ? s : null;
+    } catch (e) { return null; }
+  }
+  function saveState() {
+    const ls = ttl && !restoring && !disposed && vm && storage();
+    if (!ls) return;
+    const s = {
+      v: 1, exp: Date.now() + ttl, folder,
+      files: tabs.filter(t => t.kind !== 'diff' && !t.deleted).map(t => t.path),
+      active: active && active.kind !== 'diff' ? active.path : null,
+      view: viewScm.hidden ? 'explorer' : 'scm',
+      sidebar: !root.classList.contains('qv-side-hidden'),
+      terminal: !panel.hidden,
+    };
+    try { ls.setItem(stateKey, JSON.stringify(s)); } catch (e) { /* quota / private mode */ }
+  }
+  const saveStateSoon = debounce(saveState, 300);
+  if (ttl) { addEventListener('pagehide', saveState); offs.push(() => removeEventListener('pagehide', saveState)); }
 
   // ---------------------------------------------------------------- skeleton
   const actBtn = (view, icon, title) => h('div.qv-act', { 'data-view': view, title, role: 'tab', html: ICONS[icon] });
@@ -170,8 +230,14 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
       viewBtn('newFolder', 'New Folder…', () => newItem('dir', selectedDir())),
       viewBtn('refresh', 'Refresh Explorer', () => refreshTree()),
       viewBtn('collapse', 'Collapse Folders in Explorer', () => collapseAll())));
+  folderHead.hidden = treeEl.hidden = !opts.folder;   // until init() knows which folder (if any) to open
+  const noFolder = h('div.qv-nofolder', { hidden: !!opts.folder },
+    h('div.qv-sec-head', null, h('span.qv-twist', { html: ICONS.chevD }), h('span.qv-sec-title', { text: 'No Folder Opened' })),
+    h('div.qv-nofolder-body', null,
+      h('div.qv-p', { text: 'You have not yet opened a folder.' }),
+      h('button.qv-btn.qv-open-folder', { type: 'button', onclick: () => pickFolder() }, 'Open Folder')));
   const viewExplorer = h('div.qv-view.qv-view-explorer', null,
-    h('div.qv-view-title', null, h('span', { text: 'Explorer' })), folderHead, treeEl);
+    h('div.qv-view-title', null, h('span', { text: 'Explorer' })), folderHead, treeEl, noFolder);
 
   const scmMsg = h('textarea.qv-scm-msg', { rows: '1', spellcheck: 'false', placeholder: 'Message' });
   const scmCommit = h('button.qv-btn.qv-scm-commit', { type: 'button' }, h('span.qa-ic', { html: ICONS.check }), h('span', { text: 'Commit' }));
@@ -239,6 +305,7 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     layoutPanel.innerHTML = ICONS[pan ? 'layoutPanel' : 'layoutPanelOff'];
     layoutSide.setAttribute('aria-pressed', String(side));
     layoutPanel.setAttribute('aria-pressed', String(pan));
+    saveStateSoon();
   }
   // ---------------------------------------------------------------- title-bar menus
   // VS Code's custom title bar (Linux / Windows): File, View and Terminal menus after the window
@@ -248,13 +315,15 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
       { label: 'New File…', disabled: !folder, action: () => newItem('file', selectedDir()) },
       { label: 'New Folder…', disabled: !folder, action: () => newItem('dir', selectedDir()) },
       '-',
-      { label: 'Open Folder…', disabled: !folder, action: () => pickFolder() },
+      { label: 'Open Folder…', disabled: !vm, action: () => pickFolder() },
       '-',
       { label: 'Save', kbd: `${MOD}S`, disabled: !(active && active.kind === 'file'), action: () => save(active) },
       { label: 'Save All', disabled: !tabs.some(isDirty), action: () => saveAll() },
       '-',
       { label: 'Close Editor', disabled: !active, action: () => closeTab(active) },
       { label: 'Close All Editors', disabled: !tabs.length, action: () => closeAllTabs() },
+      '-',
+      { label: 'Close Folder', disabled: !folder, action: () => closeFolder() },
     ],
     View: () => [
       { label: 'Explorer', kbd: `${MOD}Shift+E`, action: () => { showView('explorer', true); treeEl.focus(); } },
@@ -355,6 +424,7 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     actExplorer.classList.toggle('on', v === 'explorer');
     actScm.classList.toggle('on', v === 'scm');
     if (v === 'scm') refreshGit();
+    saveStateSoon();
   }
   function toggleSidebar(force) {
     userToggledSide = true;
@@ -400,6 +470,7 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
       await vm.ready;
     } catch (e) {
       loadingEl.hidden = true;
+      noFolder.hidden = true; treeEl.hidden = false;
       treeEl.replaceChildren(h('div.qv-tree-msg', { text: 'The Linux VM could not be started: ' + errMsg(e) }));
       notify('The Linux VM could not be started: ' + errMsg(e), 'error', 60000);
       return;
@@ -407,18 +478,19 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     if (disposed) return;
     home = vm.home || home;
     wm = watchManager(vm);
-    folder = expandHome(opts.folder || '~', home);
-    const st = await vm.stat(folder).catch(() => null);
-    if (!st || st.type !== 'dir') {
-      notify(`The folder ${tildify(folder, home)} does not exist; opened your home folder instead.`, 'warning');
-      folder = home;
+    // Start-up state: what the page asked for, or what this window remembered last time.
+    const saved = loadState();
+    const want = saved ? saved.folder : (opts.folder ? expandHome(String(opts.folder), home) : null);
+    if (want) {
+      const st = await vm.stat(want).catch(() => null);
+      if (st && st.type === 'dir') folder = want;
+      else if (!saved) notify(`The folder ${tildify(want, home)} does not exist.`, 'warning');
     }
-    folderHead.querySelector('.qv-sec-title').textContent = basename(folder).toUpperCase();
-    updateTitle();
+    if (disposed) return;
+    showFolder();
     offs.push(listen(vm, 'activity', () => { if (!selfInduced()) scheduleGit(); }));
     loadingEl.lastChild.textContent = 'Loading editor…';
-    await refreshTree();
-    refreshGit();
+    if (folder) { await refreshTree(); refreshGit(); } else renderScm();
     try {
       monaco = await monacoReady;
       if (disposed) return;
@@ -428,11 +500,29 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
       createFallbackEditor();
     }
     loadingEl.hidden = true;
-    const files = String(opts.open || '').split(',').map(s => s.trim()).filter(Boolean);
-    for (const f of files) await openFile(f.startsWith('/') || f.startsWith('~') ? expandHome(f, home) : join(folder, f), { preview: false, focus: false });
+    if (disposed) return;
+    const base = folder || home;
+    const files = saved ? saved.files || []
+      : String(opts.open || '').split(',').map(s => s.trim()).filter(Boolean)
+        .map(f => f.startsWith('/') || f.startsWith('~') ? expandHome(f, home) : join(base, f));
+    for (const f of files) {
+      if (saved && !(await vm.stat(f).catch(() => null))) continue;   // gone since (e.g. a fresh VM)
+      await openFile(f, { preview: false, focus: false });
+    }
+    if (saved && saved.active) { const t = findTab(saved.active); if (t && t !== active) activate(t, false); }
     if (!files.length) updateEditorArea();
-    if (opts.terminal === true || opts.terminal === 'true') togglePanel(true, false);
+    const view = saved ? saved.view : opts.view;
+    if (view === 'scm') showView('scm', true);
+    const side = saved ? saved.sidebar : opts.sidebar;
+    if (side === false || side === 'false') toggleSidebar(false);
+    else if (side === true || side === 'true') toggleSidebar(true);
+    const run = !saved && opts.run ? String(opts.run) : '';
+    if (saved ? saved.terminal : (truthy(opts.terminal) || run)) togglePanel(true, false, run);
+    restoring = false;
+    saveState();
   }
+  function truthy(v) { return v === true || v === 'true' || v === '' || v === 'yes'; }
+
 
   // ---------------------------------------------------------------- editor
   function createEditor() {
@@ -534,6 +624,7 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     revealInTree(t && t.kind !== 'diff' ? t.path : null);
     updateStatus();
     updateTitle();
+    saveStateSoon();
   }
 
   function updateEditorArea() {
@@ -1020,6 +1111,13 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
   }
 
   function renderScm() {
+    if (!folder) {
+      scmBody.classList.add('norepo');
+      scmList.replaceChildren(h('div.qv-scm-empty', null,
+        h('div.qv-p', { text: 'In order to use git features, you can open a folder containing a git repository.' }),
+        h('button.qv-btn', { type: 'button', onclick: () => pickFolder() }, 'Open Folder')));
+      return;
+    }
     if (git.isRepo === false) {
       scmBody.classList.add('norepo');
       scmList.replaceChildren(h('div.qv-scm-empty', null,
@@ -1218,6 +1316,19 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     const st = await vm.stat(path).catch(() => null);
     if (!st || st.type !== 'dir') { notify(`The folder ${tildify(path, home)} does not exist.`, 'error'); return false; }
     if (path === folder) return true;
+    if (!(await switchFolder(path))) return false;
+    await refreshTree();
+    refreshGit();
+    return true;
+  }
+  /** Close the workspace: back to the "no folder opened" start state. */
+  async function closeFolder() {
+    if (!vm || disposed || !folder) return false;
+    if (!(await switchFolder(null))) return false;
+    renderScm();
+    return true;
+  }
+  async function switchFolder(path) {
     // Editors belong to the old workspace; unsaved changes get the usual save prompt.
     if (!(await closeAllTabs())) return false;
     folderGen++;
@@ -1228,23 +1339,30 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     Object.assign(git, { isRepo: null, root: null, branch: '', unborn: false, staged: [], changes: [], deco: new Map(), error: null });
     scmMsg.value = ''; autoGrow();
     folder = path;
-    folderHead.querySelector('.qv-sec-title').textContent = basename(folder).toUpperCase();
-    treeEl.hidden = false;
-    folderHead.querySelector('.qv-twist').innerHTML = ICONS.chevD;
-    updateTitle(); updateBranch(); renderScm(); updateEditorArea();
+    showFolder();
+    updateBranch(); renderScm(); updateEditorArea();
     // The integrated terminal restarts in the new folder.
     const termShown = !panel.hidden;
     killTerminal();
     if (termShown) togglePanel(true, false);
-    await refreshTree();
-    refreshGit();
+    saveStateSoon();
     return true;
+  }
+  /** Explorer header / tree for the open folder, or the "no folder opened" view. */
+  function showFolder() {
+    folderHead.hidden = !folder;
+    treeEl.hidden = !folder;
+    noFolder.hidden = !!folder;
+    folderHead.querySelector('.qv-twist').innerHTML = ICONS.chevD;
+    if (folder) folderHead.querySelector('.qv-sec-title').textContent = basename(folder).toUpperCase();
+    else { treeEl.replaceChildren(); if (!explicitTitle) win.setTitle(defaultTitle); }
+    updateTitle();
   }
 
   // The simple file dialog VS Code uses on Linux: a path input with the folders of its directory.
   let picker = null;
   function pickFolder() {
-    if (!vm || !folder || disposed) return;
+    if (!vm || disposed) return;
     if (picker) { picker.input.focus(); return; }
     const input = h('input.qv-quick-input', { type: 'text', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Folder path' });
     const okBtn = h('button.qv-btn.qv-quick-ok', { type: 'button' }, 'OK');
@@ -1317,7 +1435,8 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     const self = picker = { input, close };
     root.append(box);
     root.addEventListener('pointerdown', onDown, true);
-    input.value = folder === '/' ? '/' : folder + '/';
+    const start = folder || home;
+    input.value = start === '/' ? '/' : start + '/';
     update();
     input.focus();
   }
@@ -1326,21 +1445,21 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
   let term = null, termP = null;
   function newTerminal() { killTerminal(); togglePanel(true); }
   function killTerminal() { if (term) { term.dispose(); term = null; termP = null; } }
-  async function ensureTerminal(cwd) {
+  async function ensureTerminal(cwd, run) {
     if (term) return term;
     if (!termP) termP = createTerminal(termBody, {
-      cwd: cwd || folder || '~', fontSize: 12, xtermTheme: { background: '#181818' },
+      cwd: cwd || folder || '~', run: run || undefined, fontSize: 12, xtermTheme: { background: '#181818' },
       onExit: () => {},
     }, os).then(t => { term = t; return t; }).catch(e => { termP = null; notify('Could not start the terminal: ' + errMsg(e), 'error'); throw e; });
     return termP;
   }
-  async function togglePanel(force, focus = true) {
+  async function togglePanel(force, focus = true, run = '') {
     const show = force === undefined ? panel.hidden : force;
     panel.hidden = !show;
     updateLayout();
     if (show) {
       if (!panelH) { panelH = Math.max(110, Math.round(main.clientHeight * 0.38)); panel.style.height = panelH + 'px'; }
-      const t = await ensureTerminal().catch(() => null);
+      const t = await ensureTerminal(undefined, run).catch(() => null);
       if (t) { t.fit(); if (focus) t.focus(); }
     } else if (focus && editor && active && active.kind === 'file') editor.focus();
   }
@@ -1360,6 +1479,7 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     focus() { if (editor && active && active.kind === 'file') editor.focus(); else treeEl.focus(); },
     toggleTerminal: f => togglePanel(f),
     openFolder: path => ready.then(() => openFolder(path)),
+    closeFolder: () => ready.then(() => closeFolder()),
     pickFolder: () => ready.then(() => pickFolder()),
     dispose() {
       disposed = true;

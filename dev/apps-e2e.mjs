@@ -250,6 +250,80 @@ const vmEval = (page, fn, a) => page.evaluate(async ([src, a]) => { const vm = a
   await page.close();
 }
 
+// ------------------------------------------------------------------ vscode: no folder by default, start-up state
+{
+  const page = await newPage('apps-test.html?boot=0');
+  await page.evaluate(() => QuartoOS.open('vscode', { x: 10, y: 10, width: 980, height: 600 }));
+  await page.waitForFunction(() => QuartoOS.windows.find(w => w.app === 'vscode')?.instance, null, { timeout: 30000 });
+  await page.evaluate(() => QuartoOS.windows.find(w => w.app === 'vscode').instance.ready);
+  ok(await page.evaluate(() => QuartoOS.windows.find(w => w.app === 'vscode').instance.folder) === null, 'without folder= no folder is open');
+  ok((await page.textContent('.qv-nofolder')).includes('You have not yet opened a folder'), 'Explorer shows "No Folder Opened"');
+  ok(await page.locator('.qv-sec-head:not(.qv-nofolder .qv-sec-head):visible').count() === 0, 'no folder header or tree is shown');
+  await page.click('.qv-act[data-view=scm]');
+  ok((await page.textContent('.qv-scm-list')).includes('open a folder containing a git repository'), 'Source Control asks to open a folder');
+  await page.click('.qv-scm-list .qv-btn');
+  await page.waitForSelector('.qv-quick');
+  ok(await page.inputValue('.qv-quick-input') === '/home/user/', 'Open Folder starts in the home folder');
+  await page.keyboard.press('Escape');
+  await page.click('.qv-act[data-view=explorer]');
+  await page.click('.qv-open-folder');
+  await page.fill('.qv-quick-input', '~/repo/');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(800);
+  ok((await page.textContent('.qv-sec-title:visible')) === 'REPO' && await page.locator('.qv-nofolder[hidden]').count() === 1, 'opening a folder replaces the empty view with the tree');
+  await page.click('.qos-titlebar .qv-menu-btn[data-menu="File"]');
+  await page.click('.qos-menu .qos-menu-item:has-text("Close Folder")');
+  await page.waitForTimeout(400);
+  ok(await page.evaluate(() => QuartoOS.windows.find(w => w.app === 'vscode').instance.folder) === null
+    && await page.locator('.qv-nofolder:not([hidden])').count() === 1, 'File > Close Folder returns to the empty state');
+  ok((await page.textContent('.qos-window .qos-title')).trim() === 'Code', 'the window title falls back to the app name');
+  ok(!page.errors.length, 'vscode no folder: no page errors ' + page.errors.join(' | '));
+  await page.close();
+}
+{
+  const page = await newPage('apps-test.html?boot=0');
+  await page.evaluate(() => QuartoOS.open('vscode', { folder: '~/repo', open: 'hello.py', view: 'scm', run: 'echo started-ok', x: 10, y: 10, width: 980, height: 600 }));
+  await page.waitForFunction(() => document.querySelector('.qos-vscode .monaco-editor .view-lines'), null, { timeout: 60000 });
+  await page.waitForTimeout(2500);
+  ok(await page.locator('.qv-view-scm:not([hidden])').count() === 1, 'view="scm" starts in Source Control');
+  ok((await page.textContent('.qv-panel .xterm-rows')).includes('started-ok'), 'run= opens the integrated terminal and runs the command');
+  ok(!page.errors.length, 'vscode start-up options: no page errors ' + page.errors.join(' | '));
+  await page.close();
+}
+{
+  // persist: the folder, editors and layout come back after a reload; off or expired → deleted.
+  const page = await newPage('apps-test.html?boot=0');
+  const key = await page.evaluate(() => 'quarto-os:vscode:' + location.pathname + '#lab');
+  await page.evaluate(k => { localStorage.setItem('quarto-os:vscode:/old#x', JSON.stringify({ v: 1, exp: Date.now() - 1 })); }, key);
+  await page.evaluate(() => QuartoOS.open('vscode', { persist: '1d', 'persist-key': 'lab', x: 10, y: 10, width: 980, height: 600 }));
+  await page.waitForSelector('.qv-nofolder:not([hidden])');
+  await page.waitForTimeout(300);
+  ok(await page.evaluate(() => localStorage.getItem('quarto-os:vscode:/old#x')) === null, 'expired remembered state is deleted');
+  await page.evaluate(() => QuartoOS.windows.find(w => w.app === 'vscode').instance.openFolder('~/repo'));
+  await page.evaluate(() => QuartoOS.windows.find(w => w.app === 'vscode').instance.openFile('/home/user/repo/hello.py'));
+  await page.evaluate(() => QuartoOS.windows.find(w => w.app === 'vscode').instance.openFile('/home/user/repo/README.md'));
+  await page.evaluate(() => QuartoOS.windows.find(w => w.app === 'vscode').instance.toggleTerminal(true));
+  await page.waitForTimeout(800);
+  const st = await page.evaluate(k => JSON.parse(localStorage.getItem(k)), key);
+  ok(st && st.folder === '/home/user/repo' && st.files.join() === '/home/user/repo/hello.py,/home/user/repo/README.md' && st.terminal === true
+    && st.exp > Date.now() + 23 * 36e5 && st.exp < Date.now() + 25 * 36e5, 'the state is stored with a one-day expiry');
+  await page.reload();
+  await page.waitForFunction(() => window.QuartoOS);
+  await page.evaluate(() => QuartoOS.open('vscode', { persist: '1d', 'persist-key': 'lab', x: 10, y: 10, width: 980, height: 600 }));
+  await page.waitForFunction(() => document.querySelectorAll('.qv-tab').length === 2, null, { timeout: 60000 });
+  await page.waitForTimeout(800);
+  ok((await page.textContent('.qv-sec-title:visible')) === 'REPO', 'a reload reopens the remembered folder');
+  ok((await texts(page, '.qv-tab-label')).join() === 'hello.py,README.md' && (await texts(page, '.qv-tab.on .qv-tab-label')).join() === 'README.md', 'and its editors, with the same active tab');
+  ok(await page.locator('.qv-panel:not([hidden])').count() === 1, 'and the terminal panel');
+  await page.waitForTimeout(2000);
+  await page.evaluate(() => QuartoOS.windows.find(w => w.app === 'vscode').close());
+  await page.evaluate(() => QuartoOS.open('vscode', { 'persist-key': 'lab', x: 10, y: 10, width: 980, height: 600 }));
+  await page.waitForSelector('.qv-nofolder:not([hidden])');
+  ok(await page.evaluate(k => localStorage.getItem(k), key) === null, 'a window without persist deletes the remembered state');
+  ok(!page.errors.length, 'vscode persist: no page errors ' + page.errors.join(' | '));
+  await page.close();
+}
+
 // ------------------------------------------------------------------ real core + reveal.js
 if (fs.existsSync(new URL('./apps-slides.html', import.meta.url))) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });

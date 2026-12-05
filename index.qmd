@@ -280,8 +280,14 @@ All attributes are optional.
 |----------|----------|------------------------------------|
 | `terminal` | `cwd` | Working directory the shell starts in |
 | | `run` | Command typed after the shell has started; `;`-separated commands are fine |
-| `vscode` | `folder` | Workspace root shown in the editor's file tree |
-| | `open` | Comma-separated files (relative to `folder`) opened as tabs |
+| `vscode` | `folder` | Workspace root shown in the editor's file tree. Without it VS Code starts with no folder open, and the reader picks one with **Open Folder** |
+| | `open` | Comma-separated files (relative to `folder`, else to `~`) opened as tabs |
+| | `terminal` | `true` opens the integrated terminal at start |
+| | `run` | Command typed into the integrated terminal once its shell is ready (opens the terminal) |
+| | `view` | Side bar view shown first: `explorer` (default) or `scm` (Source Control) |
+| | `sidebar` | `false` starts with the side bar hidden, `true` always shows it |
+| | `persist` | Remember the open folder, editors and layout across reloads, e.g. `true` (7 days), `12h`, `30d`, `false`. Overrides `vscode.persist` (see [Document options](#document-options)) |
+| | `persist-key` | Name to remember this window's state under (default: its `#id`), so two editors on a page don't share it |
 | `explorer` | `path` | Start directory |
 | | `hidden` | Show dotfiles such as `.git` (default `true`) |
 | `browser` | `url` | Page shown in the window (see [Limitations](#limitations) for third-party sites) |
@@ -368,6 +374,8 @@ quarto-os:
     autoboot: false       # boot on page load instead of on the first VM window
     setup: |              # bash script, run once per fresh VM as `user`
       mkdir -p ~/repo
+  vscode:
+    persist: false        # remember VS Code's folder, editors and layout (e.g. 7d)
 ```
 
 | Option | Default | Meaning |
@@ -381,6 +389,7 @@ quarto-os:
 | `vm.cache-id` | `quarto-os` | Cache name; use separate ids for unrelated lessons |
 | `vm.autoboot` | `false` | Boot the VM as soon as the page loads |
 | `vm.setup` | — | Shell script run once in a fresh VM before any app attaches. Perfect for `git config`, sample files and folders |
+| `vscode.persist` | `false` | Remember each VS Code window's open folder, open editors, side bar view and terminal across reloads, in the browser's `localStorage`. `true` keeps it for 7 days; or give a lifetime such as `30m`, `12h`, `7d`, `2w` (a bare number means days). The lifetime restarts on every change; expired state is deleted the next time a VS Code window opens, and turning the option off deletes it at once. Unsaved edits are not kept, and file contents only survive with `vm.persist` |
 
 ### JavaScript API
 
