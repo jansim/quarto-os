@@ -142,6 +142,7 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
   const root = mountRoot(win, 'qos-vscode');
   root.tabIndex = -1;   // clicks on non-focusable parts keep keyboard focus inside the window
   const explicitTitle = !!opts.title;
+  const defaultTitle = win.title || 'Code';
   const uriAuth = 'w' + (++uriSeq);
   const monacoReady = loadMonaco(os);
   monacoReady.catch(() => {});
@@ -170,8 +171,14 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
       viewBtn('newFolder', 'New Folder…', () => newItem('dir', selectedDir())),
       viewBtn('refresh', 'Refresh Explorer', () => refreshTree()),
       viewBtn('collapse', 'Collapse Folders in Explorer', () => collapseAll())));
+  folderHead.hidden = treeEl.hidden = !opts.folder;   // until init() knows which folder (if any) to open
+  const noFolder = h('div.qv-nofolder', { hidden: !!opts.folder },
+    h('div.qv-sec-head', null, h('span.qv-twist', { html: ICONS.chevD }), h('span.qv-sec-title', { text: 'No Folder Opened' })),
+    h('div.qv-nofolder-body', null,
+      h('div.qv-p', { text: 'You have not yet opened a folder.' }),
+      h('button.qv-btn.qv-open-folder', { type: 'button', onclick: () => pickFolder() }, 'Open Folder')));
   const viewExplorer = h('div.qv-view.qv-view-explorer', null,
-    h('div.qv-view-title', null, h('span', { text: 'Explorer' })), folderHead, treeEl);
+    h('div.qv-view-title', null, h('span', { text: 'Explorer' })), folderHead, treeEl, noFolder);
 
   const scmMsg = h('textarea.qv-scm-msg', { rows: '1', spellcheck: 'false', placeholder: 'Message' });
   const scmCommit = h('button.qv-btn.qv-scm-commit', { type: 'button' }, h('span.qa-ic', { html: ICONS.check }), h('span', { text: 'Commit' }));
@@ -248,13 +255,15 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
       { label: 'New File…', disabled: !folder, action: () => newItem('file', selectedDir()) },
       { label: 'New Folder…', disabled: !folder, action: () => newItem('dir', selectedDir()) },
       '-',
-      { label: 'Open Folder…', disabled: !folder, action: () => pickFolder() },
+      { label: 'Open Folder…', disabled: !vm, action: () => pickFolder() },
       '-',
       { label: 'Save', kbd: `${MOD}S`, disabled: !(active && active.kind === 'file'), action: () => save(active) },
       { label: 'Save All', disabled: !tabs.some(isDirty), action: () => saveAll() },
       '-',
       { label: 'Close Editor', disabled: !active, action: () => closeTab(active) },
       { label: 'Close All Editors', disabled: !tabs.length, action: () => closeAllTabs() },
+      '-',
+      { label: 'Close Folder', disabled: !folder, action: () => closeFolder() },
     ],
     View: () => [
       { label: 'Explorer', kbd: `${MOD}Shift+E`, action: () => { showView('explorer', true); treeEl.focus(); } },
@@ -400,6 +409,7 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
       await vm.ready;
     } catch (e) {
       loadingEl.hidden = true;
+      noFolder.hidden = true; treeEl.hidden = false;
       treeEl.replaceChildren(h('div.qv-tree-msg', { text: 'The Linux VM could not be started: ' + errMsg(e) }));
       notify('The Linux VM could not be started: ' + errMsg(e), 'error', 60000);
       return;
@@ -407,18 +417,18 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     if (disposed) return;
     home = vm.home || home;
     wm = watchManager(vm);
-    folder = expandHome(opts.folder || '~', home);
-    const st = await vm.stat(folder).catch(() => null);
-    if (!st || st.type !== 'dir') {
-      notify(`The folder ${tildify(folder, home)} does not exist; opened your home folder instead.`, 'warning');
-      folder = home;
+    // No folder unless the page names one (as VS Code starts with an empty window).
+    const want = opts.folder ? expandHome(String(opts.folder), home) : null;
+    if (want) {
+      const st = await vm.stat(want).catch(() => null);
+      if (st && st.type === 'dir') folder = want;
+      else notify(`The folder ${tildify(want, home)} does not exist.`, 'warning');
     }
-    folderHead.querySelector('.qv-sec-title').textContent = basename(folder).toUpperCase();
-    updateTitle();
+    if (disposed) return;
+    showFolder();
     offs.push(listen(vm, 'activity', () => { if (!selfInduced()) scheduleGit(); }));
     loadingEl.lastChild.textContent = 'Loading editor…';
-    await refreshTree();
-    refreshGit();
+    if (folder) { await refreshTree(); refreshGit(); } else renderScm();
     try {
       monaco = await monacoReady;
       if (disposed) return;
@@ -428,8 +438,10 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
       createFallbackEditor();
     }
     loadingEl.hidden = true;
+    if (disposed) return;
+    const base = folder || home;
     const files = String(opts.open || '').split(',').map(s => s.trim()).filter(Boolean);
-    for (const f of files) await openFile(f.startsWith('/') || f.startsWith('~') ? expandHome(f, home) : join(folder, f), { preview: false, focus: false });
+    for (const f of files) await openFile(f.startsWith('/') || f.startsWith('~') ? expandHome(f, home) : join(base, f), { preview: false, focus: false });
     if (!files.length) updateEditorArea();
     if (opts.terminal === true || opts.terminal === 'true') togglePanel(true, false);
   }
@@ -1020,6 +1032,13 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
   }
 
   function renderScm() {
+    if (!folder) {
+      scmBody.classList.add('norepo');
+      scmList.replaceChildren(h('div.qv-scm-empty', null,
+        h('div.qv-p', { text: 'In order to use git features, you can open a folder containing a git repository.' }),
+        h('button.qv-btn', { type: 'button', onclick: () => pickFolder() }, 'Open Folder')));
+      return;
+    }
     if (git.isRepo === false) {
       scmBody.classList.add('norepo');
       scmList.replaceChildren(h('div.qv-scm-empty', null,
@@ -1218,6 +1237,19 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     const st = await vm.stat(path).catch(() => null);
     if (!st || st.type !== 'dir') { notify(`The folder ${tildify(path, home)} does not exist.`, 'error'); return false; }
     if (path === folder) return true;
+    if (!(await switchFolder(path))) return false;
+    await refreshTree();
+    refreshGit();
+    return true;
+  }
+  /** Close the workspace: back to the "no folder opened" start state. */
+  async function closeFolder() {
+    if (!vm || disposed || !folder) return false;
+    if (!(await switchFolder(null))) return false;
+    renderScm();
+    return true;
+  }
+  async function switchFolder(path) {
     // Editors belong to the old workspace; unsaved changes get the usual save prompt.
     if (!(await closeAllTabs())) return false;
     folderGen++;
@@ -1228,23 +1260,29 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     Object.assign(git, { isRepo: null, root: null, branch: '', unborn: false, staged: [], changes: [], deco: new Map(), error: null });
     scmMsg.value = ''; autoGrow();
     folder = path;
-    folderHead.querySelector('.qv-sec-title').textContent = basename(folder).toUpperCase();
-    treeEl.hidden = false;
-    folderHead.querySelector('.qv-twist').innerHTML = ICONS.chevD;
-    updateTitle(); updateBranch(); renderScm(); updateEditorArea();
+    showFolder();
+    updateBranch(); renderScm(); updateEditorArea();
     // The integrated terminal restarts in the new folder.
     const termShown = !panel.hidden;
     killTerminal();
     if (termShown) togglePanel(true, false);
-    await refreshTree();
-    refreshGit();
     return true;
+  }
+  /** Explorer header / tree for the open folder, or the "no folder opened" view. */
+  function showFolder() {
+    folderHead.hidden = !folder;
+    treeEl.hidden = !folder;
+    noFolder.hidden = !!folder;
+    folderHead.querySelector('.qv-twist').innerHTML = ICONS.chevD;
+    if (folder) folderHead.querySelector('.qv-sec-title').textContent = basename(folder).toUpperCase();
+    else { treeEl.replaceChildren(); if (!explicitTitle) win.setTitle(defaultTitle); }
+    updateTitle();
   }
 
   // The simple file dialog VS Code uses on Linux: a path input with the folders of its directory.
   let picker = null;
   function pickFolder() {
-    if (!vm || !folder || disposed) return;
+    if (!vm || disposed) return;
     if (picker) { picker.input.focus(); return; }
     const input = h('input.qv-quick-input', { type: 'text', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Folder path' });
     const okBtn = h('button.qv-btn.qv-quick-ok', { type: 'button' }, 'OK');
@@ -1317,7 +1355,8 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     const self = picker = { input, close };
     root.append(box);
     root.addEventListener('pointerdown', onDown, true);
-    input.value = folder === '/' ? '/' : folder + '/';
+    const start = folder || home;
+    input.value = start === '/' ? '/' : start + '/';
     update();
     input.focus();
   }
@@ -1360,6 +1399,7 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     focus() { if (editor && active && active.kind === 'file') editor.focus(); else treeEl.focus(); },
     toggleTerminal: f => togglePanel(f),
     openFolder: path => ready.then(() => openFolder(path)),
+    closeFolder: () => ready.then(() => closeFolder()),
     pickFolder: () => ready.then(() => pickFolder()),
     dispose() {
       disposed = true;

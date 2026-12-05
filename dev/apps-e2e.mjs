@@ -250,6 +250,37 @@ const vmEval = (page, fn, a) => page.evaluate(async ([src, a]) => { const vm = a
   await page.close();
 }
 
+// ------------------------------------------------------------------ vscode: no folder by default
+{
+  const page = await newPage('apps-test.html?boot=0');
+  await page.evaluate(() => QuartoOS.open('vscode', { x: 10, y: 10, width: 980, height: 600 }));
+  await page.waitForFunction(() => QuartoOS.windows.find(w => w.app === 'vscode')?.instance, null, { timeout: 30000 });
+  await page.evaluate(() => QuartoOS.windows.find(w => w.app === 'vscode').instance.ready);
+  ok(await page.evaluate(() => QuartoOS.windows.find(w => w.app === 'vscode').instance.folder) === null, 'without folder= no folder is open');
+  ok((await page.textContent('.qv-nofolder')).includes('You have not yet opened a folder'), 'Explorer shows "No Folder Opened"');
+  ok(await page.locator('.qv-sec-head:not(.qv-nofolder .qv-sec-head):visible').count() === 0, 'no folder header or tree is shown');
+  await page.click('.qv-act[data-view=scm]');
+  ok((await page.textContent('.qv-scm-list')).includes('open a folder containing a git repository'), 'Source Control asks to open a folder');
+  await page.click('.qv-scm-list .qv-btn');
+  await page.waitForSelector('.qv-quick');
+  ok(await page.inputValue('.qv-quick-input') === '/home/user/', 'Open Folder starts in the home folder');
+  await page.keyboard.press('Escape');
+  await page.click('.qv-act[data-view=explorer]');
+  await page.click('.qv-open-folder');
+  await page.fill('.qv-quick-input', '~/repo/');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(800);
+  ok((await page.textContent('.qv-sec-title:visible')) === 'REPO' && await page.locator('.qv-nofolder[hidden]').count() === 1, 'opening a folder replaces the empty view with the tree');
+  await page.click('.qos-titlebar .qv-menu-btn[data-menu="File"]');
+  await page.click('.qos-menu .qos-menu-item:has-text("Close Folder")');
+  await page.waitForTimeout(400);
+  ok(await page.evaluate(() => QuartoOS.windows.find(w => w.app === 'vscode').instance.folder) === null
+    && await page.locator('.qv-nofolder:not([hidden])').count() === 1, 'File > Close Folder returns to the empty state');
+  ok((await page.textContent('.qos-window .qos-title')).trim() === 'Code', 'the window title falls back to the app name');
+  ok(!page.errors.length, 'vscode no folder: no page errors ' + page.errors.join(' | '));
+  await page.close();
+}
+
 // ------------------------------------------------------------------ real core + reveal.js
 if (fs.existsSync(new URL('./apps-slides.html', import.meta.url))) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
