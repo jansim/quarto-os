@@ -7,6 +7,7 @@ import {
   watchManager, debounce, isMac,
 } from './common.js';
 import { createTerminal } from './terminal.js';
+import { pickFolder as pickFolderPanel } from './folderpicker.js';
 
 import { MONACO_VERSION, ASSET_BASE } from './versions.js';
 export { MONACO_VERSION };
@@ -1279,86 +1280,15 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     updateTitle();
   }
 
-  // The simple file dialog VS Code uses on Linux: a path input with the folders of its directory.
+  // Open Folder: the system's (Finder-ish) open panel, as VS Code uses on macOS.
   let picker = null;
-  function pickFolder() {
+  async function pickFolder() {
     if (!vm || disposed) return;
-    if (picker) { picker.input.focus(); return; }
-    const input = h('input.qv-quick-input', { type: 'text', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Folder path' });
-    const okBtn = h('button.qv-btn.qv-quick-ok', { type: 'button' }, 'OK');
-    const msg = h('div.qv-quick-msg', { hidden: true });
-    const list = h('div.qv-quick-list', { role: 'listbox' });
-    const box = h('div.qv-quick', { role: 'dialog', 'aria-label': 'Open Folder' },
-      h('div.qv-quick-title', { text: 'Open Folder' }), h('div.qv-quick-row', null, input, okBtn), msg, list);
-    const prevFocus = document.activeElement;
-    let dir = null, entries = [], items = [], sel = -1, seq = 0;
-    const split = v => { const i = v.lastIndexOf('/'); return i < 0 ? [null, v] : [expandHome(v.slice(0, i + 1) || '/', home), v.slice(i + 1)]; };
-    const say = text => { msg.textContent = text || ''; msg.hidden = !text; };
-
-    async function update() {
-      const [d, filter] = split(input.value);
-      if (d && d !== dir) {
-        const my = ++seq;
-        let ls = null;
-        try { ls = await vm.ls(d); } catch (e) { /* missing or unreadable */ }
-        if (my !== seq || picker !== self) return;
-        dir = d;
-        entries = ls && ls.filter(e => e.type === 'dir').map(e => e.name)
-          .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true }));
-      }
-      render(d ? filter : input.value);
-    }
-    function render(filter) {
-      const f = filter.toLowerCase();
-      items = [];
-      if (dir && dir !== '/' && '..'.startsWith(f)) items.push({ label: '..', path: dirname(dir) });
-      for (const n of entries || []) if (n.toLowerCase().startsWith(f)) items.push({ label: n, path: join(dir, n) });
-      if (sel >= items.length) sel = items.length - 1;
-      if (sel < 0 && f && items.length) sel = 0;   // typing a name selects the first match
-      say(entries ? '' : `The folder ${input.value.replace(/[^/]*$/, '')} does not exist.`);
-      list.replaceChildren(...items.map((it, i) => h('div.qv-quick-item' + (i === sel ? '.sel' : ''), { role: 'option', 'data-i': String(i), title: it.path },
-        h('span.qa-ic', { html: ICONS.folder }), h('span.qv-quick-label', { text: it.label }))));
-      const cur = list.children[sel];
-      if (cur) cur.scrollIntoView({ block: 'nearest' });
-    }
-    function navigate(p) { input.value = p === '/' ? '/' : p + '/'; sel = -1; update(); input.focus(); }
-    async function accept() {
-      const [d, filter] = split(input.value);
-      const target = d ? (filter ? join(d, filter) : d) : expandHome(input.value || '~', home);
-      const st = await vm.stat(target).catch(() => null);
-      if (picker !== self) return;
-      if (!st || st.type !== 'dir') { say(`${input.value} is not a folder.`); return; }
-      close(false);
-      openFolder(target);
-    }
-    function close(restoreFocus = true) {
-      if (picker !== self) return;
-      picker = null;
-      box.remove();
-      root.removeEventListener('pointerdown', onDown, true);
-      if (restoreFocus && prevFocus && prevFocus.focus && root.contains(prevFocus)) prevFocus.focus({ preventScroll: true });
-    }
-    const onDown = e => { if (!box.contains(e.target)) close(); };
-    input.addEventListener('input', () => { sel = -1; update(); });
-    input.addEventListener('keydown', e => {
-      let handled = true;
-      if (e.key === 'ArrowDown') { sel = items.length ? (sel + 1) % items.length : -1; render(split(input.value)[1]); }
-      else if (e.key === 'ArrowUp') { sel = items.length ? (sel <= 0 ? items.length - 1 : sel - 1) : -1; render(split(input.value)[1]); }
-      else if (e.key === 'Enter') { if (sel >= 0 && items[sel]) navigate(items[sel].path); else accept(); }
-      else if (e.key === 'Tab') { const it = items[sel >= 0 ? sel : 0]; if (it && (sel >= 0 || items.length === 1)) navigate(it.path); }
-      else if (e.key === 'Escape') close();
-      else handled = false;
-      if (handled) { e.preventDefault(); e.stopPropagation(); }
-    });
-    list.addEventListener('click', e => { const it = items[+(e.target.closest('.qv-quick-item') || {}).dataset?.i]; if (it) navigate(it.path); });
-    okBtn.addEventListener('click', () => accept());
-    const self = picker = { input, close };
-    root.append(box);
-    root.addEventListener('pointerdown', onDown, true);
-    const start = folder || home;
-    input.value = start === '/' ? '/' : start + '/';
-    update();
-    input.focus();
+    if (picker) return;
+    picker = pickFolderPanel(root, vm, { home, start: folder || home, title: 'Open Folder', prompt: 'Open', dark: true });
+    const path = await picker;
+    picker = null;
+    if (path && !disposed) openFolder(path);
   }
 
   // ================================================================ integrated terminal
@@ -1403,7 +1333,7 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     pickFolder: () => ready.then(() => pickFolder()),
     dispose() {
       disposed = true;
-      if (picker) picker.close(false);
+      if (picker) picker.close();
       layout.remove();
       menubar.remove();
       if (titleBar) titleBar.classList.remove('qv-has-menubar', 'qv-compact-menubar');
