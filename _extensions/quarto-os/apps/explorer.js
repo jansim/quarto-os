@@ -3,7 +3,7 @@
 import {
   h, ICONS, iconEl, loadAppCSS, mountRoot, isDark, listen, errMsg, expandHome, tildify, join, dirname,
   basename, extname, isInside, uniqueName, fmtDate, fmtSize, kindOf, mtimeMs, IMAGE_EXT, looksBinary,
-  showMenu, dialog, copyText, openApp, onResize, watchManager, isMac, FOLDER, docIcon,
+  showMenu, dialog, copyText, openApp, onResize, watchManager, isMac, FOLDER, docIcon, viewStore,
 } from './common.js';
 
 // ------------------------------------------------------------------ icons
@@ -32,6 +32,12 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
   let sortKey = 'name', sortDir = 1, selected = null, renaming = null, pending = null;
   let unwatch = null, favs = [];
   const offs = [];
+  // What this window showed last time (persist: views) wins over what the page asked for.
+  const store = viewStore(win, opts, os, 'explorer');
+  const saved = (store && store.saved) || {};
+  if (saved.view === 'icons' || saved.view === 'list') view = saved.view;
+  if (typeof saved.hidden === 'boolean') showHidden = saved.hidden;
+  if (Array.isArray(saved.sort)) [sortKey, sortDir] = saved.sort;
 
   // ---------------------------------------------------------------- DOM
   const tbBtn = (icon, title, onclick, cls = '') => h('button.qx-tb-btn' + cls, { type: 'button', title, 'aria-label': title, onclick, html: ICONS[icon] });
@@ -88,6 +94,8 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     renderSidebar();
     vm.ls(home).then(setFavs).catch(() => {});
     offs.push(wm.watch(home, setFavs));
+    if (store) store.keep(() => ({ path: cwd, view, hidden: showHidden, sort: [sortKey, sortDir] }));
+    if (saved.path && await go(saved.path)) return;   // gone since (e.g. a fresh VM): fall through
     const start = expandHome(opts.path || '~', home);
     if (!(await go(start))) {
       await go(home);
@@ -508,6 +516,7 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     navigate: p => go(p),
     focus() { content.focus({ preventScroll: true }); },
     dispose() {
+      if (store) store.dispose();
       disposed = true;
       if (unwatch) unwatch();
       if (renaming) renaming = null;

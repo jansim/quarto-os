@@ -752,7 +752,7 @@ const loadCSS = url => load(url, u => { const l = D.createElement('link'); l.rel
 let vmP = null;
 function vm() {
   if (vmP) return vmP;
-  vmP = import(baseUrl + 'vm/vm.js').then(m => m.createVM(config.vm || {}, { baseUrl }));
+  vmP = import(baseUrl + 'vm/vm.js').then(m => m.createVM(config.vm || {}, { baseUrl, persist: config.persist }));
   // Boot progress is shown inside each app window (terminal, editor, explorer).
   vmP.catch(() => { vmP = null; });
   return vmP;

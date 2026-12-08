@@ -142,6 +142,6 @@ drag around and close:
   completion, <kbd>Ctrl</kbd>+<kbd>C</kbd>, full-screen programs like `nano`, `vim` and `less`.
 - Copy and paste work with your browser's usual shortcuts.
 - Everything resets when you reload the page — unless the document sets
-  `quarto-os: vm: persist: true`.
+  `quarto-os: persist: true`.
 
 Next: put terminals to work in the [git lesson](git-lesson.qmd).

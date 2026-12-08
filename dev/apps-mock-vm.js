@@ -1,6 +1,7 @@
 // In-memory mock of the Quarto OS VM API (see dev/SPEC.md "VM API").
 // Used by dev/apps-test.html to develop the apps without CheerpX.
 // Includes a toy line-based shell for sessions and a toy `git`.
+import { settings, forget } from '../_extensions/quarto-os/vm/persist.js';
 
 const enc = new TextEncoder(), dec = new TextDecoder();
 const HOME = '/home/user';
@@ -449,9 +450,10 @@ class Session {
 
 // ------------------------------------------------------------------ VM
 class MockVM extends Emitter {
-  constructor(config) {
+  constructor(config, persist) {
     super();
     this.home = HOME;
+    this.persistence = settings(persist, config);
     this.fs = new FS();
     this.git = new Git(this.fs);
     if (config.noIdent) this.git.ident = false;
@@ -511,9 +513,9 @@ class MockVM extends Emitter {
     const off = this.on('activity', check);
     return () => { clearInterval(iv); off(); };
   }
-  reset() { location.reload(); }
+  async reset() { await forget(this.persistence); location.reload(); }
 }
 
-export async function createVM(config = {}, { baseUrl } = {}) {
-  return new MockVM(config || {});
+export async function createVM(config = {}, { baseUrl, persist } = {}) {
+  return new MockVM(config || {}, persist);
 }

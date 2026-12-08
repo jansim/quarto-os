@@ -1,6 +1,8 @@
 // Quarto OS — helpers shared by the apps (terminal, explorer, vscode).
 // Lazy-loaded together with the apps; never loaded on pages without apps.
 
+import { settings, viewSlot } from '../vm/persist.js';
+
 export const CSS_URL = new URL('apps.css', import.meta.url).href;
 export const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
 
@@ -394,4 +396,19 @@ export function watchManager(vm) {
     },
     dispose() { for (const w of map.values()) { try { w.off && w.off(); } catch (e) { /* ignore */ } } map.clear(); },
   };
+}
+
+// ---------------------------------------------------------------- remembered views
+
+/**
+ * Where a window keeps its app state between visits (the page's `persist: views`), or null.
+ * The slot is named by the window's `persist-key`, else its authored `#id`, else the app's name.
+ * `persist=false` on a window opts it out and forgets its state.
+ * Returns {saved, keep(getState), dispose()} (see vm/persist.js viewSlot).
+ */
+export function viewStore(win, opts, os, app) {
+  const cfg = (os && os.config) || {};
+  const id = win && win.el && win.el.id;
+  const name = opts['persist-key'] || (id && !/^qos-win-\d+$/.test(id) ? id : app);
+  return viewSlot(settings(cfg.persist, cfg.vm || {}), name, opts.persist === false || opts.persist === 'false');
 }

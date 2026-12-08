@@ -72,6 +72,7 @@ Click to run: `python3 --version`{.os-run target="shell"}
 | `#id` | Target for `.os-run` snippets and launchers |
 | `theme` | `light` / `dark` chrome |
 | `state` | `normal` / `minimized` / `maximized` (desktop only) |
+| `persist`, `persist-key` | `false` opts out of remembered views; name to remember the view under |
 | terminal | `cwd`, `run` (command typed once the shell is ready; `;`-separated ok) |
 | vscode | `folder` (workspace root; none → no folder open), `open` (comma-separated files) |
 | explorer | `path` (start directory), `hidden` (show dotfiles, default `true`) |
@@ -93,11 +94,11 @@ quarto-os:
     nix: true             # offer missing commands from nixpkgs (no relay needed)
     nix-cache: true       # keep those downloads in the browser's Cache Storage
     network: true         # guest internet via a Wisp relay (true, false or wss:// URL)
-    persist: false        # keep VM file changes across reloads (IndexedDB)
-    cache-id: quarto-os   # IndexedDB name for those changes
     autoboot: false       # boot on page load instead of on first VM window
     setup: |              # bash script run once per fresh VM before apps attach
       mkdir -p ~/repo
+  persist: false          # keep files + window views between visits: true (7 days), 30d, never,
+                          # or {files, views, expires, id}; expired data is deleted
 ```
 
 The full reference is on the [docs site](https://jansim.github.io/quarto-os/#reference).
@@ -126,8 +127,9 @@ The full reference is on the [docs site](https://jansim.github.io/quarto-os/#ref
   accepts known origins, so set `vm.network` to your own `wss://…` relay for that).
 - The VM works on ordinary static hosts, including GitHub Pages. It needs no
   cross-origin isolation headers or service worker.
-- Changes are temporary by default. `persist: true` keeps the guest's file changes
-  (home and installed packages) in IndexedDB; setup reruns only if its script changed.
+- Changes are temporary by default. `persist` keeps the guest's file changes (home and
+  installed packages, IndexedDB) and each window's view (localStorage) for a set time;
+  setup reruns only if its script changed.
 
 Limitations: needs a browser with
 [JSPI](https://github.com/WebAssembly/js-promise-integration) (Chrome/Edge 137+,

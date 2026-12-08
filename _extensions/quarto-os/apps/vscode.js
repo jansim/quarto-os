@@ -4,7 +4,7 @@
 import {
   h, ICONS, iconEl, loadAppCSS, mountRoot, listen, errMsg, expandHome, tildify, join, dirname, basename,
   extname, isInside, shq, IMAGE_EXT, looksBinary, showMenu, dialog, copyText, openApp, onResize,
-  watchManager, debounce, isMac,
+  watchManager, debounce, isMac, viewStore,
 } from './common.js';
 import { createTerminal } from './terminal.js';
 import { pickFolder as pickFolderPanel } from './folderpicker.js';
@@ -172,8 +172,12 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
       viewBtn('newFolder', 'New Folder…', () => newItem('dir', selectedDir())),
       viewBtn('refresh', 'Refresh Explorer', () => refreshTree()),
       viewBtn('collapse', 'Collapse Folders in Explorer', () => collapseAll())));
-  folderHead.hidden = treeEl.hidden = !opts.folder;   // until init() knows which folder (if any) to open
-  const noFolder = h('div.qv-nofolder', { hidden: !!opts.folder },
+  // What this window showed last time (persist: views) wins over what the page asked for.
+  const store = viewStore(win, opts, os, 'vscode');
+  const saved = store && store.saved;
+  const startFolder = saved ? saved.folder : opts.folder;
+  folderHead.hidden = treeEl.hidden = !startFolder;   // until init() knows which folder (if any) to open
+  const noFolder = h('div.qv-nofolder', { hidden: !!startFolder },
     h('div.qv-sec-head', null, h('span.qv-twist', { html: ICONS.chevD }), h('span.qv-sec-title', { text: 'No Folder Opened' })),
     h('div.qv-nofolder-body', null,
       h('div.qv-p', { text: 'You have not yet opened a folder.' }),
@@ -419,11 +423,13 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     home = vm.home || home;
     wm = watchManager(vm);
     // No folder unless the page names one (as VS Code starts with an empty window).
-    const want = opts.folder ? expandHome(String(opts.folder), home) : null;
-    if (want) {
+    // A remembered folder that is gone (e.g. a fresh VM) falls back to the page's.
+    for (const f of saved ? [saved.folder, saved.folder && opts.folder] : [opts.folder]) {
+      if (!f) continue;
+      const want = expandHome(String(f), home);
       const st = await vm.stat(want).catch(() => null);
-      if (st && st.type === 'dir') folder = want;
-      else notify(`The folder ${tildify(want, home)} does not exist.`, 'warning');
+      if (st && st.type === 'dir') { folder = want; break; }
+      if (f === opts.folder) notify(`The folder ${tildify(want, home)} does not exist.`, 'warning');
     }
     if (disposed) return;
     showFolder();
@@ -440,11 +446,30 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     }
     loadingEl.hidden = true;
     if (disposed) return;
-    const base = folder || home;
-    const files = String(opts.open || '').split(',').map(s => s.trim()).filter(Boolean);
-    for (const f of files) await openFile(f.startsWith('/') || f.startsWith('~') ? expandHome(f, home) : join(base, f), { preview: false, focus: false });
-    if (!files.length) updateEditorArea();
-    if (opts.terminal === true || opts.terminal === 'true') togglePanel(true, false);
+    if (saved) await restoreView(saved);
+    else {
+      const base = folder || home;
+      const files = String(opts.open || '').split(',').map(s => s.trim()).filter(Boolean);
+      for (const f of files) await openFile(f.startsWith('/') || f.startsWith('~') ? expandHome(f, home) : join(base, f), { preview: false, focus: false });
+      if (!files.length) updateEditorArea();
+      if (opts.terminal === true || opts.terminal === 'true') togglePanel(true, false);
+    }
+    if (store && !disposed) store.keep(() => ({
+      folder,
+      files: tabs.filter(t => t.kind !== 'diff' && !t.deleted).map(t => t.path),
+      active: active && active.kind !== 'diff' ? active.path : null,
+      view: viewScm.hidden ? 'explorer' : 'scm',
+      sidebar: !root.classList.contains('qv-side-hidden'),
+      terminal: !panel.hidden,
+    }));
+  }
+  async function restoreView(v) {
+    for (const f of v.files || []) if (await vm.stat(f).catch(() => null)) await openFile(f, { preview: false, focus: false });
+    if (v.active && findTab(v.active)) activate(findTab(v.active), false);
+    updateEditorArea();
+    if (v.view === 'scm') showView('scm', true);
+    if (v.sidebar === false) toggleSidebar(false);
+    if (v.terminal) togglePanel(true, false);
   }
 
   // ---------------------------------------------------------------- editor
@@ -1332,6 +1357,7 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     closeFolder: () => ready.then(() => closeFolder()),
     pickFolder: () => ready.then(() => pickFolder()),
     dispose() {
+      if (store) store.dispose();
       disposed = true;
       if (picker) picker.close();
       layout.remove();

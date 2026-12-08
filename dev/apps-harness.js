@@ -5,6 +5,7 @@
 //              ?boot=ms   mock boot duration (default 1800, 0 = instant)
 //              ?fail=1    mock VM boot failure
 //              ?theme=dark
+//              ?persist=7d  page-level `persist` option (views; the mock has no files to keep)
 
 const params = new URLSearchParams(location.search);
 const baseUrl = new URL('../_extensions/quarto-os/', location.href).href;
@@ -77,7 +78,7 @@ Win.n = 0; Win.z = 10;
 let vmP = null;
 const loaded = new Map();
 const QuartoOS = window.QuartoOS = {
-  config: { theme: params.get('theme') || 'light', vm: { assetBase: params.get('assets') || '/vm-assets/', bootMs: params.has('boot') ? +params.get('boot') : 1800, fail: params.has('fail'), noIdent: params.has('noident') }, cdn: {} },
+  config: { theme: params.get('theme') || 'light', vm: { assetBase: params.get('assets') || '/vm-assets/', bootMs: params.has('boot') ? +params.get('boot') : 1800, fail: params.has('fail'), noIdent: params.has('noident') }, cdn: {}, persist: params.get('persist') ?? undefined },
   baseUrl,
   apps: APPS,
   windows: [],
@@ -96,8 +97,8 @@ const QuartoOS = window.QuartoOS = {
   vm() {
     if (!vmP) {
       vmP = params.get('vm') === 'real'
-        ? import(baseUrl + 'vm/vm.js').then(m => m.createVM(QuartoOS.config.vm, { baseUrl }))
-        : import('./apps-mock-vm.js').then(m => m.createVM(QuartoOS.config.vm, { baseUrl }));
+        ? import(baseUrl + 'vm/vm.js').then(m => m.createVM(QuartoOS.config.vm, { baseUrl, persist: QuartoOS.config.persist }))
+        : import('./apps-mock-vm.js').then(m => m.createVM(QuartoOS.config.vm, { baseUrl, persist: QuartoOS.config.persist }));
     }
     return vmP;
   },

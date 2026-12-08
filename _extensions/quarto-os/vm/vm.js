@@ -3,6 +3,7 @@
 // Terminals are guest ptys; file operations and exec() are guest programs.
 
 import { ASSET_BASE } from '../apps/versions.js';
+import { settings, prepare, forget } from './persist.js';
 
 const HOME = '/home/user';
 const ACTIVITY_DEBOUNCE = 300, ACTIVITY_MAX_WAIT = 1000, WATCH_POLL_MS = 3000;
@@ -70,16 +71,18 @@ class Session {
 }
 
 class VM {
-  constructor(config = {}) {
+  /** config: the page's `vm:` options; persist: its top-level `persist:` option (see persist.js). */
+  constructor(config = {}, { persist } = {}) {
     const pick = (camel, kebab, dflt) => config[camel] ?? config[kebab] ?? dflt;
-    const bool = (v) => v === true || v === 'true';
+    /** {files, views, ttl, id}: what is kept between visits, for how long (ms), under which name. */
+    this.persistence = settings(persist, config);
     const network = pick('network', 'network', true);
     this.config = {
       assetBase: String(pick('assetBase', 'asset-base', ASSET_BASE)),
       memory: Number(pick('memory', 'memory', 512)),
       bootTimeout: Number(pick('bootTimeout', 'boot-timeout', 120000)),
-      persist: bool(pick('persist', 'persist', false)),
-      cacheId: String(pick('cacheId', 'cache-id', 'quarto-os')),
+      persist: this.persistence.files,
+      cacheId: this.persistence.id,
       setup: String(pick('setup', 'setup', '') || ''),
       network: network === false || network === 'false' ? false : network,
       nix: !/^(false|0)$/.test(String(pick('nix', 'nix', true))),
@@ -166,6 +169,7 @@ class VM {
       net = uk.fetchRoutes(net, { [nixjs.HOST]: (req) =>
         (handler ??= nixjs.nixHandler({ manifest: nix, assets: this._assets, cache: this.config.nixCache }))(req) });
     }
+    await prepare(this.persistence); // expired disks go before this one is opened
     let disks;
     if (persist) { // the first tab keeps changes, others get a temporary copy
       const owner = await new Promise((resolve) => navigator.locks.request(`quarto-os:${cacheId}`, { ifAvailable: true },
@@ -377,15 +381,15 @@ class VM {
     return this.config.persist ? this._k.sync() : false;
   }
 
-  /** Deletes the persisted changes and reloads from the pristine guest image. */
+  /** Deletes everything this page keeps (file changes and window views) and reloads from the pristine guest image. */
   async reset() {
     await this._k?.stop();
-    await new Promise((resolve) => { const r = indexedDB.deleteDatabase(`kwdisk:${this.config.cacheId}-v1`); r.onsuccess = r.onerror = r.onblocked = resolve; });
+    await forget(this.persistence);
     location.reload();
   }
 }
 
 /** Creates the shared machine; await vm.ready before using it. */
-export async function createVM(config) {
-  return new VM(config);
+export async function createVM(config, opts) {
+  return new VM(config, opts);
 }

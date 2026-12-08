@@ -1,7 +1,7 @@
 // Quarto OS — Terminal app (xterm.js 6 + a pty session in the shared Linux VM).
 // Exports mount() (app contract) and createTerminal() (reused by the VS Code panel).
 
-import { h, loadAppCSS, loadCSS, mountRoot, listen, errMsg, onResize, isMac, copyText } from './common.js';
+import { h, loadAppCSS, loadCSS, mountRoot, listen, errMsg, onResize, isMac, copyText, viewStore } from './common.js';
 
 const VENDOR = new URL('../vendor/xterm/', import.meta.url).href;
 const FONT = '"SF Mono", Menlo, Monaco, "Cascadia Mono", Consolas, "DejaVu Sans Mono", "Liberation Mono", "Ubuntu Mono", monospace';
@@ -283,11 +283,18 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
   await loadAppCSS(os);
   const root = mountRoot(win, 'qos-term');
   const explicitTitle = !!opts.title;
-  const cwd = opts.cwd || '~';
+  // persist: views → the shell starts where the last one was (bash reports its cwd in the title).
+  const store = viewStore(win, opts, os, 'terminal');
+  let cwd = (store && store.saved && store.saved.cwd) || opts.cwd || '~';
+  if (store) store.keep(() => ({ cwd }));
   if (!explicitTitle) win.setTitle(`user@quarto-os: ${cwd}`);
   const t = await createTerminal(root, {
-    ...opts,
-    onTitle: explicitTitle ? null : title => win.setTitle(title),
+    ...opts, cwd,
+    onTitle: title => {
+      if (!explicitTitle) win.setTitle(title);
+      const m = title.match(/^[^@\s]+@[^:]*:\s*(~|~\/.*|\/.*)$/);
+      if (m) cwd = m[1];
+    },
   }, os);
   // Clicking the window chrome (title bar) makes the terminal the key view, like macOS.
   const onChrome = e => { if (!root.contains(e.target) && !(e.target.closest && e.target.closest('button'))) setTimeout(() => t.focus()); };
@@ -297,6 +304,6 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     focus: () => t.focus(),
     run: text => t.run(text),
     terminal: t,
-    dispose() { offResize(); win.el.removeEventListener('pointerup', onChrome); t.dispose(); },
+    dispose() { if (store) store.dispose(); offResize(); win.el.removeEventListener('pointerup', onChrome); t.dispose(); },
   };
 }

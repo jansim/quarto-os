@@ -320,6 +320,60 @@ const vmEval = (page, fn, a) => page.evaluate(async ([src, a]) => { const vm = a
   await page.close();
 }
 
+// ------------------------------------------------------------------ persist: views
+{
+  const page = await newPage('apps-test.html?boot=0&persist=7d');
+  const openAll = () => page.evaluate(async () => {
+    await QuartoOS.open('vscode', { id: 'code', folder: '~/repo', open: 'hello.py', x: 10, y: 10, width: 820, height: 420 });
+    await QuartoOS.open('explorer', { id: 'files', path: '~/repo', x: 10, y: 440, width: 560, height: 300 });
+    await QuartoOS.open('terminal', { id: 'sh', cwd: '~', x: 580, y: 440, width: 560, height: 300 });
+    await QuartoOS.open('explorer', { id: 'files2', path: '~/repo', persist: 'false', x: 840, y: 10, width: 400, height: 300 });
+  });
+  const win = id => `#${id}`;
+  await openAll();
+  await page.waitForFunction(() => document.querySelector('.qos-vscode .monaco-editor'), null, { timeout: 60000 });
+  await page.waitForTimeout(500);
+  await page.evaluate(async () => {
+    const w = id => QuartoOS.windows.find(x => x.id === id).instance;
+    await w('code').openFile('~/repo/README.md');
+    await w('code').toggleTerminal(true);
+    await w('files').navigate('~/repo/src');
+    await w('files2').navigate('~/repo/src');
+    w('sh').run('cd repo');
+  });
+  await page.$eval(`${win('files')} .qx-seg button:last-child`, b => b.click());   // as Icons
+  await page.waitForTimeout(800);
+  await page.reload();
+  await page.waitForFunction(() => window.QuartoOS);
+  await openAll();
+  await page.waitForFunction(() => document.querySelector('.qos-vscode .monaco-editor'), null, { timeout: 60000 });
+  await page.waitForTimeout(1200);
+  const tabs = await texts(page, `${win('code')} .qv-tab-label`);
+  ok(tabs.includes('hello.py') && tabs.includes('README.md'), 'persist: VS Code reopens its editors ' + tabs);
+  ok((await page.textContent(`${win('code')} .qv-tab.on`)).includes('README.md'), 'persist: VS Code restores the active editor');
+  ok(await page.isVisible(`${win('code')} .qv-panel`), 'persist: VS Code restores the terminal panel');
+  ok(await page.locator(`${win('files')} .qx-tile[data-name="style.css"]`).count() === 1, 'persist: Files restores folder and icon view');
+  ok(await page.locator(`${win('files2')} .qx-row[data-name="hello.py"]`).count() === 1, 'persist: a window with persist=false starts from its attributes');
+  ok((await page.textContent(`${win('sh')} .qos-title`)) === 'user@quarto-os: ~/repo', 'persist: the terminal starts where it was');
+  const entry = () => page.evaluate(() => JSON.parse(localStorage.getItem('quarto-os:persist:quarto-os')));
+  ok((await entry())?.views?.['/dev/apps-test.html#code']?.files?.length === 2, 'persist: views are stored under the page and window name');
+  ok(!(await entry()).views['/dev/apps-test.html#files2'], 'persist: a window with persist=false is not stored');
+  // Expired entries are deleted before anything is restored.
+  await page.reload();   // a page without windows yet: let the entry expire, then open one
+  await page.waitForFunction(() => window.QuartoOS);
+  await page.evaluate(() => { const k = 'quarto-os:persist:quarto-os', e = JSON.parse(localStorage.getItem(k)); e.exp = Date.now() - 1; localStorage.setItem(k, JSON.stringify(e)); });
+  await page.evaluate(() => QuartoOS.open('explorer', { id: 'files', path: '~/repo', x: 10, y: 10 }));
+  await page.waitForTimeout(600);
+  ok(await page.locator('#files .qx-row[data-name="hello.py"]').count() === 1, 'persist: an expired view is not restored');
+  ok(!(await entry()).views, 'persist: the expired entry is deleted');
+  await page.evaluate(async () => { (await QuartoOS.vm()).reset(); });
+  await page.waitForTimeout(500);
+  await page.waitForFunction(() => window.QuartoOS);
+  ok(await entry() === null, 'persist: vm.reset() forgets the views');
+  ok(!page.errors.length, 'persist: no page errors ' + page.errors.join(' | '));
+  await page.close();
+}
+
 // ------------------------------------------------------------------ real core + reveal.js
 if (fs.existsSync(new URL('./apps-slides.html', import.meta.url))) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
