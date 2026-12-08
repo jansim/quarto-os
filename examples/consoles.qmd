@@ -1,0 +1,107 @@
+---
+title: "R & Python consoles"
+subtitle: "Interactive R and Python, in the browser or in the Linux VM."
+engine: markdown  # the quarto-live example below is not run
+quarto-os:
+  vm:
+    asset-base: vm-assets/
+    setup: |
+      mkdir -p ~/analysis
+      printf 'x,y\n1,2.1\n2,3.9\n3,6.2\n4,7.8\n' > ~/analysis/data.csv
+---
+
+`app="r"` and `app="python"` open a console. They run in the page itself, with
+[webR](https://docs.r-wasm.org/webr/latest/) and [Pyodide](https://pyodide.org), which the
+first console downloads from their CDNs. No Linux VM is involved, so they also work in
+browsers that can't run it.
+
+## An R console
+
+````markdown
+::: {#r1 .os-window app="r" height="340px"}
+:::
+````
+
+::: {#r1 .os-window app="r" height="340px"}
+:::
+
+Click a snippet to type it into the console. Snippets know their language, so R code
+goes to the R console without a `target`:
+
+- `x <- rnorm(200, mean = 10)`{.r .os-run}
+- `summary(x)`{.r .os-run}
+- `hist(x, col = "steelblue", main = "200 draws")`{.r .os-run}
+
+Plots appear in a pane next to the console and are redrawn when you resize the window.
+Use <kbd>↑</kbd> and <kbd>↓</kbd> for history; <kbd>Ctrl</kbd>+<kbd>L</kbd> clears the
+screen.
+
+## A Python console
+
+````markdown
+::: {#py1 .os-window app="python" height="340px"}
+:::
+````
+
+::: {#py1 .os-window app="python" height="340px"}
+:::
+
+Packages that Pyodide ships, such as `numpy`, `pandas` or `matplotlib`, load when you
+import them:
+
+```{.python .os-run target="py1"}
+import numpy as np
+import matplotlib.pyplot as plt
+
+t = np.linspace(0, 2 * np.pi, 200)
+for k in range(1, 4):
+    lines = plt.plot(t, np.sin(k * t), label=f"sin({k}t)")
+legend = plt.legend()
+plt.show()
+```
+
+As in an interactive Python session, a figure collects everything you plot until
+`plt.show()`; the pane shows it after every change.
+
+Snippets go to the console named by `target`, else to the console of their language
+that was used last. Other packages install with `packages="…"` on the window (from PyPI
+through `micropip` for Python, from [repo.r-wasm.org](https://repo.r-wasm.org) for R).
+
+## Together with quarto-live
+
+[quarto-live](https://r-wasm.github.io/quarto-live/) adds editable, runnable `{webr}`
+and `{pyodide}` cells to a page. Install it next to Quarto OS and the consoles join its
+session: what a cell defines is available in the console and the other way round.
+
+````markdown
+---
+format: live-html
+engine: knitr       # or markdown when you have no R
+filters:
+  - quarto-os
+---
+
+```{webr}
+#| autorun: true
+scores <- c(72, 88, 95)
+```
+
+::: {.os-window app="r" height="300px"}
+:::
+````
+
+## In the Linux VM
+
+`engine="vm"` runs the real `python3` (or `R`, if you build the image with it) in a
+terminal of the page's Linux VM. It sees the same files as the terminals, the editor and
+the explorer: this page's setup script wrote `~/analysis/data.csv`.
+
+````markdown
+::: {#pyvm .os-window app="python" engine="vm" cwd="~/analysis" height="300px"}
+:::
+````
+
+::: {#pyvm .os-window app="python" engine="vm" cwd="~/analysis" height="300px"}
+:::
+
+`print(open("data.csv").read())`{.python .os-run target="pyvm"}

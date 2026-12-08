@@ -86,6 +86,7 @@ jobs:
           node dev/window-layout.mjs --port 8203
           node dev/vm-test.mjs --port 8203 --nix
           node dev/apps-e2e.mjs --port 8203 --real
+          node dev/console-test.mjs 8203
 
       - name: Render site
         run: quarto render

@@ -13,6 +13,8 @@
 
 local VERSION = "0.3.1"
 local VM_APPS = { terminal = true, vscode = true, explorer = true }
+-- the R / Python consoles run in the page, unless engine="vm"
+local CONSOLE_APPS = { r = true, python = true }
 local DEFAULT_DOCK = "terminal,vscode,explorer,browser"
 
 -- shortcode and filter are loaded in separate environments of the same Lua state
@@ -122,7 +124,8 @@ local function ensure_dep()
   })
 end
 
-local function note_app(app)
+local function note_app(app, opts)
+  if CONSOLE_APPS[app] and opts and opts.engine == "vm" then S.vm = true end
   if VM_APPS[app] then S.vm = true end
 end
 
@@ -295,7 +298,7 @@ local function os_shortcode(args, kwargs, meta, raw_args, context)
     v = pandoc.utils.stringify(v)
     if k == "id" then id = v else opts[k] = v end
   end
-  note_app(app)
+  note_app(app, opts)
   ensure_dep()
   -- The core also detects shortcode VM apps after the document filters run.
   local classes = { "qos-window" }
@@ -318,7 +321,7 @@ local function Div(el)
     end
     local opts = attr_table(el.attributes)
     opts.app = opts.app or "content"
-    note_app(opts.app)
+    note_app(opts.app, opts)
     ensure_dep()
     -- content goes into an inner .qos-body div (also stops pandoc from turning
     -- a div that starts with a heading into a <section>)
@@ -344,7 +347,7 @@ local function Span(el)
   if not is_html() then return el.content end
   local opts = attr_table(el.attributes)
   opts.app = opts.app or "terminal"
-  note_app(opts.app)
+  note_app(opts.app, opts)
   ensure_dep()
   local classes = table.concat(other_classes(el.classes, "os-launch", "qos-launch"), " ")
   local idattr = el.identifier ~= "" and (' id="' .. html_attr(el.identifier) .. '"') or ""

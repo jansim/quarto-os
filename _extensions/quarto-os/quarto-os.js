@@ -33,6 +33,8 @@ const ICONS = {
   vscode: sq(lg('b', '#47b4ff', '#0b63c9'), '<g fill="none" stroke="#fff" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 21L12 32l11 11M41 21l11 11-11 11"/><path d="M36 17l-8 30" stroke-opacity=".7"/></g>'),
   explorer: sq(lg('b', '#f6f9fe', '#d3e3f6') + lg('f', '#7cc4ff', '#2e8ef0'), '<path d="M12 21a3 3 0 0 1 3-3h10l4 4h20a3 3 0 0 1 3 3v19H12z" fill="#1f73d6"/><path d="M12 27a3 3 0 0 1 3-3h34a3 3 0 0 1 3 3v18a3 3 0 0 1-3 3H15a3 3 0 0 1-3-3z" fill="url(#f)"/><path d="M12.5 28.5h39" stroke="#fff" stroke-opacity=".45"/>'),
   browser: sq(lg('b', '#fff', '#e1e4ea') + lg('g', '#62d2ff', '#1769e0'), '<circle cx="32" cy="32" r="20" fill="url(#g)"/><g fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="2"><ellipse cx="32" cy="32" rx="8.5" ry="20"/><path d="M12 32h40M15.5 21.5h33M15.5 42.5h33M32 12v40"/></g>'),
+  r: sq(lg('b', '#4f8fd6', '#1c4f95'), '<rect x="11" y="15" width="42" height="34" rx="6" fill="#0f2f5c" fill-opacity=".35"/><text x="32" y="43.5" text-anchor="middle" font-family="Helvetica Neue,Arial,sans-serif" font-size="29" font-weight="700" fill="#fff">R</text>'),
+  python: sq(lg('b', '#3f78b3', '#24496f'), '<rect x="9" y="11" width="46" height="40" rx="5" fill="#13263b"/><path d="M15 24l6 5-6 5M24 24l6 5-6 5M33 24l6 5-6 5" fill="none" stroke="#ffd43b" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 41h20" stroke="#f2f2f2" stroke-width="3.2" stroke-linecap="round"/>'),
   content: sq(lg('b', '#ffd86b', '#f29b1d'), '<path d="M20 13h17l9 9v29a2 2 0 0 1-2 2H20a2 2 0 0 1-2-2V15a2 2 0 0 1 2-2z" fill="#fff"/><path d="M37 13v9h9" fill="#e9e9ee"/><path d="M23 30h17M23 36h17M23 42h11" stroke="#b9bcc4" stroke-width="2.4" stroke-linecap="round"/>')
 };
 const light = (k, label, d) => `<button type="button" class="qos-light qos-${k}" aria-label="${label}" title="${label}"><svg viewBox="0 0 12 12"><path d="${d}"/></svg></button>`;
@@ -44,6 +46,9 @@ const apps = {
   terminal: { title: 'Terminal', icon: ICONS.terminal, module: 'apps/terminal.js', vm: true, size: [640, 380] },
   vscode: { title: 'Code', icon: ICONS.vscode, module: 'apps/vscode.js', vm: true, size: [900, 560] },
   explorer: { title: 'Files', icon: ICONS.explorer, module: 'apps/explorer.js', vm: true, size: [680, 420] },
+  // R and Python consoles: webR / Pyodide in the page, or the VM with engine="vm"
+  r: { title: 'R', icon: ICONS.r, module: 'apps/console.js', vm: o => o.engine === 'vm', console: true, size: [640, 380] },
+  python: { title: 'Python', icon: ICONS.python, module: 'apps/console.js', vm: o => o.engine === 'vm', console: true, size: [640, 380] },
   browser: { title: 'Browser', icon: ICONS.browser, vm: false, size: [820, 540], mount: mountBrowser },
   content: { title: 'Window', icon: ICONS.content, vm: false, size: [480, 320], mount: mountContent }
 };
@@ -530,6 +535,8 @@ function showAbout(desk) {
       row('unkernel', v.UNKERNEL_VERSION);
       row('Monaco Editor', config.cdn && config.cdn.monaco ? 'Custom build' : v.MONACO_VERSION);
       row('xterm.js', v.XTERM_VERSION);
+      row('webR', v.WEBR_VERSION);
+      row('Pyodide', v.PYODIDE_VERSION);
     }).catch(() => row('Component versions', 'Unavailable'));
     const width = 340;
     const opts = { target: desk.el, title: 'About Quarto OS', content: panel, width,
@@ -682,15 +689,22 @@ function open(app, opts) {
 }
 
 // == run snippets
-function run(text, target, origin) {
+function run(text, target, origin, lang) {
   text = String(text == null ? '' : text).replace(/\s+$/, '');
   origin = origin || (Reveal() && Reveal().getCurrentSlide && Reveal().getCurrentSlide());
   let win = null, host;
+  // R / Python snippets go to a console of that language when there is one
+  const con = lang && apps[lang] && apps[lang].console ? lang : null;
+  const consoles = con ? windows.filter(w => w.app === con && w.state !== 'closed') : [];
   if (target) {
     const t = D.getElementById(String(target).replace(/^#/, ''));
     if (t && t.qosWin) win = t.qosWin;
     else if (t && t.qosDesk) host = t;
     else warn('run target not found: ' + target);
+  }
+  if (!win && !host && consoles.length) {
+    const s = slideOf(origin), here = s ? consoles.filter(w => slideOf(w.el) === s) : consoles;
+    win = recent(here) || here[here.length - 1] || null;
   }
   if (!win && !host) {
     // last focused terminal (in a slide: of that slide), else the only one
@@ -709,16 +723,27 @@ function run(text, target, origin) {
       return w;
     });
   };
-  return win ? go(win) : open('terminal', { target: host, origin }).then(go);
+  if (win) return go(win);
+  // with nowhere to run it, R / Python code opens a console rather than a shell
+  const app = con && !windows.some(w => w.app === 'terminal' && w.state !== 'closed') ? con : 'terminal';
+  return open(app, { target: host, origin }).then(go);
 }
 
+// the language of a run snippet (`r`, `python`), from its highlighting classes
+const LANG = { r: 'r', python: 'python', py: 'python', pycon: 'python' };
+const langOf = el => {
+  for (const e of [el, el.querySelector && el.querySelector('pre, code')]) if (e) for (const c of e.classList) if (LANG[c]) return LANG[c];
+  return null;
+};
+
 function setupRun(el) {
-  if (el.matches('code')) { el.setAttribute('role', 'button'); el.tabIndex = 0; el.title = 'Run in terminal'; return; }
+  const lang = langOf(el), where = lang ? 'Run in ' + apps[lang].title : 'Run in terminal';
+  if (el.matches('code')) { el.setAttribute('role', 'button'); el.tabIndex = 0; el.title = where; return; }
   const pre = el.matches('pre') ? el : el.querySelector('pre');
   if (!pre) return;
   const wrap = pre.closest('.code-copy-outer-scaffold') || pre.closest('div.sourceCode') || pre.parentNode;
   const b = btn('qos-runbtn', 'Run <svg viewBox="0 0 10 10"><path d="M2.5 1.5v7l6-3.5z"/></svg>');
-  b.title = 'Run in terminal';
+  b.title = where;
   wrap.classList.add('qos-run-wrap');
   wrap.appendChild(b);
 }
@@ -761,10 +786,10 @@ function vm() {
 // == init
 // the Lua filter can't see shortcodes: check the DOM too
 function pageUsesVM() {
-  const vmApp = a => !!(apps[a] && apps[a].vm);
+  const vmApp = (a, o) => { const v = apps[a] && apps[a].vm; return !!(typeof v === 'function' ? v(Object.assign({}, config.console, o)) : v); };
   return !!D.querySelector('.qos-run') ||
-    $$('.qos-window').some(e => vmApp(opt(e).app)) ||
-    $$('.qos-launch').some(e => vmApp(opt(e).app || 'terminal')) ||
+    $$('.qos-window').some(e => vmApp(opt(e).app, opt(e))) ||
+    $$('.qos-launch').some(e => vmApp(opt(e).app || 'terminal', opt(e))) ||
     $$('.qos-desktop').some(e => (opt(e).dock == null ? 'terminal' : opt(e).dock).split(/[\s,]+/).some(vmApp));
 }
 
@@ -811,12 +836,12 @@ function init() {
     } else if (rb) {
       const pre = rb.parentNode.querySelector('pre');
       flash(rb.parentNode);
-      run(pre.textContent, runTarget(pre), rb);
-    } else if (rc && !rc.closest('pre')) { flash(rc); run(rc.textContent, runTarget(rc), rc); }
+      run(pre.textContent, runTarget(pre), rb, langOf(pre.closest('.qos-run') || pre));
+    } else if (rc && !rc.closest('pre')) { flash(rc); run(rc.textContent, runTarget(rc), rc, langOf(rc)); }
   });
   D.addEventListener('keydown', e => {
     const rc = e.target.closest && e.target.closest('code.qos-run');
-    if (rc && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); run(rc.textContent, runTarget(rc), rc); }
+    if (rc && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); run(rc.textContent, runTarget(rc), rc, langOf(rc)); }
   });
 
   const R = Reveal();
@@ -835,7 +860,7 @@ const QOS = W.QuartoOS = {
   config, baseUrl, apps, windows, desktops,
   lastTerminal: null,
   open, vm, loadScript, loadCSS,
-  run: (text, target) => run(text, target),
+  run: (text, target, lang) => run(text, target, null, lang),
   icon: app => svgUrl((apps[app] || apps.content).icon),
   Win
 };

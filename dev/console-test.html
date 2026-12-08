@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quarto OS — R / Python consoles</title>
+<!-- What the Lua filter emits, by hand: serve the repository root with dev/server.mjs. -->
+<script type="application/json" id="quarto-os-config">{"usesVM":false}</script>
+<link rel="stylesheet" href="../_extensions/quarto-os/quarto-os.css">
+<script src="../_extensions/quarto-os/quarto-os.js"></script>
+<style>
+  body { font: 14px system-ui, sans-serif; max-width: 980px; margin: 20px auto; padding: 0 16px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+</style>
+</head>
+<body>
+<h1>R and Python consoles</h1>
+<div class="row">
+  <div id="rcon" class="qos-window" data-qos-opts='{"app":"r","height":"340px"}'></div>
+  <div id="pycon" class="qos-window" data-qos-opts='{"app":"python","height":"340px"}'></div>
+</div>
+<p>Run snippets:
+  <code class="sourceCode r qos-run">x &lt;- c(3, 1, 2); sort(x)</code> ·
+  <code class="sourceCode python qos-run">sum(range(10))</code>
+</p>
+<div class="sourceCode"><pre class="sourceCode python qos-run"><code>def square(n):
+    return n * n
+[square(i) for i in range(5)]</code></pre></div>
+</body>
+</html>

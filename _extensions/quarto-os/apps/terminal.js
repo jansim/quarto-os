@@ -45,11 +45,11 @@ const SPIN = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '�
 const dim = s => `\x1b[2m${s}\x1b[22m`;
 
 /**
- * Create a terminal inside `el` (which must have a size). Options:
- *   cwd, run, cmd, env, fontSize, termTheme ('dark'|'light'), xtermTheme (overrides), onTitle(title), onExit(code), autoStart (default true)
- * Returns {term, run, write, focus, fit, restart, dispose, get ready}.
+ * An xterm.js terminal that fills `el` (which must have a size), without a session.
+ * Options: fontSize, fontFamily, termTheme ('dark'|'light'), xtermTheme (overrides).
+ * Returns {term, host, theme, fit, scheduleFit, dispose}.
  */
-export async function createTerminal(el, opts = {}, os = window.QuartoOS) {
+export async function openXterm(el, opts = {}, os = window.QuartoOS) {
   await loadAppCSS(os);
   const { Terminal, FitAddon, WebLinksAddon } = await loadXterm(os);
   const theme = { ...(THEMES[opts.termTheme || opts.terminalTheme || 'dark'] || THEMES.dark), ...(opts.xtermTheme || {}) };
@@ -81,11 +81,7 @@ export async function createTerminal(el, opts = {}, os = window.QuartoOS) {
   }
   term.open(host);
 
-  let disposed = false, session = null, state = 'init', vm = null;
-  let queue = [], ready = false, readyTimer = 0, gotData = false;
-  const offs = [];
-
-  // ---------- sizing
+  let disposed = false;
   const fit = () => {
     if (disposed || !host.isConnected || !host.clientWidth || !host.clientHeight) return;
     try {
@@ -95,9 +91,8 @@ export async function createTerminal(el, opts = {}, os = window.QuartoOS) {
   };
   let fitRaf = 0;
   const scheduleFit = () => { cancelAnimationFrame(fitRaf); fitRaf = requestAnimationFrame(fit); };
-  offs.push(onResize(host, scheduleFit));
+  const offResize = onResize(host, scheduleFit);
   fit();
-  term.onResize(({ cols, rows }) => { if (session) try { session.resize(cols, rows); } catch (e) { /* ignore */ } });
 
   // ---------- keyboard: copy / paste friendly, never leak to reveal.js
   term.attachCustomKeyEventHandler(e => {
@@ -112,6 +107,32 @@ export async function createTerminal(el, opts = {}, os = window.QuartoOS) {
     if (!isMac && ctrl && !e.shiftKey && e.code === 'KeyV') return false;
     return true;
   });
+
+  return {
+    term, host, theme, fit, scheduleFit,
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      cancelAnimationFrame(fitRaf); offResize();
+      try { term.dispose(); } catch (e) { /* ignore */ }
+      host.remove();
+    },
+  };
+}
+
+/**
+ * Create a terminal inside `el` (which must have a size). Options:
+ *   cwd, run, cmd, env, fontSize, termTheme ('dark'|'light'), xtermTheme (overrides), onTitle(title), onExit(code), autoStart (default true)
+ * Returns {term, run, write, focus, fit, restart, dispose, get ready}.
+ */
+export async function createTerminal(el, opts = {}, os = window.QuartoOS) {
+  const x = await openXterm(el, opts, os);
+  const { term, fit, scheduleFit } = x;
+
+  let disposed = false, session = null, state = 'init', vm = null;
+  let queue = [], ready = false, readyTimer = 0, gotData = false;
+  const offs = [];
+  term.onResize(({ cols, rows }) => { if (session) try { session.resize(cols, rows); } catch (e) { /* ignore */ } });
 
   term.onTitleChange(t => { if (t && opts.onTitle) opts.onTitle(tidyTitle(t)); });
 
@@ -266,12 +287,11 @@ export async function createTerminal(el, opts = {}, os = window.QuartoOS) {
     dispose() {
       if (disposed) return;
       disposed = true;
-      clearInterval(spinTimer); clearTimeout(readyTimer); cancelAnimationFrame(fitRaf);
+      clearInterval(spinTimer); clearTimeout(readyTimer);
       for (const off of offs) off();
       if (session) { try { session.close(); } catch (e) { /* ignore */ } }
       session = null;
-      try { term.dispose(); } catch (e) { /* ignore */ }
-      host.remove();
+      x.dispose();
     },
   };
   if (opts.autoStart !== false) start();

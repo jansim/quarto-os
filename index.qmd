@@ -154,6 +154,13 @@ Terminal windows, `cwd` and `run`, two terminals on one VM and clickable
 :::
 
 ::: {.example-card}
+[R & Python](examples/consoles.qmd)
+
+R and Python consoles in the browser (webR, Pyodide) with plots, run snippets, and the
+same interpreters in the VM.
+:::
+
+::: {.example-card}
 [Git lesson](examples/git-lesson.qmd)
 
 A complete instructor-style lesson: terminal, Explorer (with `.git`) and VS Code side
@@ -265,7 +272,7 @@ All attributes are optional.
 
 | Attribute | Meaning |
 |----------|------------------------------------------|
-| `app` | `content` (default; wraps the div's Markdown), `terminal`, `vscode`, `explorer` or `browser` |
+| `app` | `content` (default; wraps the div's Markdown), `terminal`, `vscode`, `explorer`, `browser`, or the consoles `r` and `python` |
 | `title` | Title bar text (default: the app's name) |
 | `width`, `height` | Any CSS length (`420px`, `60%`, `50vh`); bare numbers mean pixels |
 | `x`, `y` | Position in pixels when the window floats (inside a desktop, a slide, or with `float=true`) |
@@ -286,10 +293,68 @@ All attributes are optional.
 | | `hidden` | Show dotfiles such as `.git` (default `true`) |
 | `browser` | `url` | Page shown in the window (see [Limitations](#limitations) for third-party sites) |
 | | `controls` | Show the toolbar with back/forward, reload, the address bar and *open in new tab* (default `true`); `false` shows just the page |
+| `r`, `python` | `engine` | `wasm` (default): R in [webR](https://docs.r-wasm.org/webr/latest/), Python in [Pyodide](https://pyodide.org), running in the page; `vm`: `R` or `python3` in a terminal of the Linux VM (see [R and Python consoles](#consoles)) |
+| | `packages` | Packages to install and load when the console starts (comma- or space-separated): CRAN-like packages from [repo.r-wasm.org](https://repo.r-wasm.org) for R, `micropip` packages for Python |
+| | `run` | Code typed into the console once it is ready |
+| | `session` | `auto` (default): join the page's [quarto-live](https://r-wasm.github.io/quarto-live/) session when it has `{webr}` / `{pyodide}` cells; `own`: always use Quarto OS's own session; `live`: always wait for quarto-live's |
 
 Paths may start with `~`, which means the VM user's home directory `/home/user`.
 
 ::: {.callout-note}
+### R and Python consoles {#consoles}
+
+`app="r"` and `app="python"` open an interactive console. By default they run in the
+page itself, with [webR](https://docs.r-wasm.org/webr/latest/) and
+[Pyodide](https://pyodide.org) (downloaded from their CDNs on first use), so they need no
+VM. Plots appear in a pane next to the console:
+
+````markdown
+::: {#r1 .os-window app="r" height="320px" packages="dplyr"}
+:::
+
+`mtcars |> group_by(cyl) |> summarise(mpg = mean(mpg))`{.r .os-run}
+
+::: {#py1 .os-window app="python" height="320px"}
+:::
+
+```{.python .os-run}
+import matplotlib.pyplot as plt
+plt.plot([1, 4, 2, 3])
+```
+````
+
+- **One session per language.** All R consoles on a page share one R session, all Python
+  consoles one Python session.
+- **quarto-live.** When the page also uses
+  [quarto-live](https://r-wasm.github.io/quarto-live/) (`format: live-html` with `{webr}`
+  or `{pyodide}` cells), the consoles join quarto-live's session: variables defined in
+  cells are visible in the console and the other way round, and webR / Pyodide load only
+  once. Install quarto-live next to Quarto OS (`quarto add r-wasm/quarto-live`); nothing
+  else is needed. Cells only define their variables once they have run, so use
+  `#| autorun: true` on setup cells. `session="own"` keeps a console separate.
+- **Run snippets** whose language is `r` or `python` go to a console of that language
+  when the page has one (else to a terminal as before; with neither, a console opens).
+  Python snippets are typed in as the REPL expects them, so a block followed by more
+  code needs no blank line.
+- **Keys.** <kbd>↑</kbd>/<kbd>↓</kbd> history, <kbd>Ctrl</kbd>+<kbd>C</kbd> clears the line,
+  <kbd>Ctrl</kbd>+<kbd>L</kbd> clears the screen, plus the usual readline movement keys.
+  <kbd>Ctrl</kbd>+<kbd>C</kbd> also interrupts running R code when the page is
+  cross-origin isolated (a webR limitation); Python code can't be interrupted.
+
+**In the VM instead.** `engine="vm"` runs the real interpreter in a terminal of the Linux
+VM, next to the files that the editor, explorer and terminals see:
+
+```markdown
+::: {.os-window app="python" engine="vm"}
+:::
+```
+
+Python is part of the published guest image; when it is missing, the console installs
+`python3Minimal` (8 MB) from nixpkgs first. R has to be in the image: build it with
+`node dev/vm/build.mjs --packages "python3 R"`. (nixpkgs' R is no alternative: with
+OpenJDK and the compilers it is a 760 MB download.) Set `engine: vm` under
+`quarto-os: console:` to make the VM the default for every console.
+
 ## Floating windows
 `x` and `y` are relative to the closest positioned container. Inside a desktop or a
 reveal.js slide that's the desktop/slide; for `float=true` windows in a normal page,
@@ -315,7 +380,7 @@ nested inside it become floating windows on the desktop:
 |----------|------------------------------------------|
 | `#id` | Id used as `target` by launchers |
 | `height` | Desktop height (default `480px`) |
-| `dock` | Comma-separated apps shown in the dock (default `terminal,vscode,explorer,browser`); each click opens a new instance |
+| `dock` | Comma-separated apps shown in the dock (default `terminal,vscode,explorer,browser`; `r` and `python` can be added); each click opens a new instance |
 | `menubar` | `true`/`false` — show the menubar (default `true`) |
 | `title` | App name shown in the menubar |
 | `wallpaper` | Background image URL |
@@ -349,7 +414,9 @@ git commit -m "First commit"
 ````
 
 The terminal is chosen like this: the window with id `target`; otherwise the most
-recently focused terminal; otherwise a new floating terminal is opened.
+recently focused terminal; otherwise a new floating terminal is opened. Snippets in R
+or Python (`{.r .os-run}`, `{.python .os-run}`) go to a [console](#consoles) of that
+language first.
 
 ### Document options
 
@@ -372,6 +439,8 @@ quarto-os:
     autoboot: false       # boot on page load instead of on the first VM window
     setup: |              # bash script, run once per fresh VM as `user`
       mkdir -p ~/repo
+  console:
+    engine: wasm          # R / Python consoles: wasm (webR, Pyodide) | vm
 ```
 
 | Option | Default | Meaning |
@@ -388,6 +457,9 @@ quarto-os:
 | `vm.cache-id` | `quarto-os` | Cache name; use separate ids for unrelated lessons |
 | `vm.autoboot` | `false` | Boot the VM as soon as the page loads |
 | `vm.setup` | — | Shell script run once in a fresh VM before any app attaches. Perfect for `git config`, sample files and folders |
+| `console.engine` | `wasm` | Default `engine` of the `r` and `python` consoles: `wasm` or `vm` |
+| `console.webr` | webR from `webr.r-wasm.org` | URL of `webr.mjs`, e.g. to host webR yourself |
+| `console.pyodide` | Pyodide from jsDelivr | URL of `pyodide.mjs`, e.g. to host Pyodide yourself |
 
 ### JavaScript API
 
@@ -479,6 +551,10 @@ a service worker. Host the VM assets with your site and it works offline.
 - **Saving before navigation.** File changes are written about every second and on
   page exit; await `vm.save()` when the latest changes must be durable.
 - **Devices.** Phones and other memory-constrained devices may be slow.
+- **R and Python consoles** download webR or Pyodide (each some 10–20 MB, plus the
+  packages you use) from their CDNs on first use; host them yourself with
+  `console.webr` / `console.pyodide` for offline use. Python output appears when a
+  statement finishes, and `input()` is not supported.
 
 ## Licensing {#licensing}
 
@@ -486,7 +562,8 @@ The VM, [unkernel](https://github.com/pithings/unkernel), has an MIT licensed SD
 a GPL-2.0 kernel. The Alpine guest packages keep their individual licenses, including
 Linux, Bash, Git and BusyBox copyleft licenses; the [VM assets](vm-assets/SOURCES.txt)
 list their sources and [exact versions](vm-assets/packages.txt). xterm.js and Monaco
-Editor are MIT licensed.
+Editor are MIT licensed. The consoles load webR (its binaries are GPL-3, like R) and
+Pyodide (MPL-2.0) from their CDNs; neither is bundled.
 
 The demo images and the video on this site were generated for it and may be reused
 freely.

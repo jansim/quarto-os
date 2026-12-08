@@ -1,4 +1,4 @@
-/* Quarto OS — app styles (terminal, explorer, vscode). Lazy-loaded by the apps.
+/* Quarto OS — app styles (terminal, explorer, vscode, consoles). Lazy-loaded by the apps.
    Everything is scoped under .qa-root roots (or .qos-menu for body-level menus)
    and written to survive reveal.js / Bootstrap element styles. */
 
@@ -30,6 +30,19 @@
 .qa-root .qos-term-host .xterm .xterm-viewport { background-color: transparent; }
 .qa-root .qos-term-host .xterm .xterm-scrollable-element > .scrollbar > .slider { border-radius: 5px; }
 .qa-root .qos-term-host .xterm-rows { text-align: left; }
+
+/* ------------------------------------------------------------------ R / Python console (+ plot pane) */
+.qos-console { background: #1e1e1e; color: #e2e2e2; flex-direction: column; }
+.qos-console.qc-wide { flex-direction: row; }
+.qa-root .qc-term { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; }
+.qa-root .qc-plot { position: relative; flex: 0 0 46%; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: #fff; color: #1d1d1f; border-top: 1px solid #3a3a3c; }
+.qa-root .qc-plot[hidden] { display: none; }
+.qos-console.qc-wide .qc-plot { border-top: 0; border-left: 1px solid #3a3a3c; }
+.qa-root .qc-plot-bar { flex: none; display: flex; align-items: center; justify-content: space-between; height: 24px; padding: 0 4px 0 10px; font-size: 11px; font-weight: 600; color: #6e6e73; background: #f3f3f5; border-bottom: 1px solid #e3e3e6; }
+.qa-root .qc-plot-bar button { width: 20px; height: 20px; border-radius: 4px; font-size: 15px; line-height: 20px; text-align: center; color: #6e6e73; }
+.qa-root .qc-plot-bar button:hover { background: rgba(0,0,0,.08); color: #1d1d1f; }
+.qa-root .qc-plot-view { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 6px; overflow: hidden; }
+.qa-root.qa-root .qc-plot-view > :is(canvas, img) { max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; }
 
 /* ------------------------------------------------------------------ context menu (body-level) */
 .qos-menu {
