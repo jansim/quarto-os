@@ -12,7 +12,7 @@
 ]]
 
 local VERSION = "0.3.1"
-local VM_APPS = { terminal = true, vscode = true, explorer = true }
+local VM_APPS = { terminal = true, vscode = true, explorer = true, display = true }
 local DEFAULT_DOCK = "terminal,vscode,explorer,browser"
 
 -- shortcode and filter are loaded in separate environments of the same Lua state

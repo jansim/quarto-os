@@ -1,10 +1,14 @@
 // Quarto OS: one shared Linux machine per page, powered by unkernel
 // (https://github.com/pithings/unkernel), a Linux kernel compiled to WebAssembly.
 // Terminals are guest ptys; file operations and exec() are guest programs.
+// GUI apps are Wayland clients of wland's relay in the guest; their windows
+// are drawn on the page by wland's compositor (https://github.com/pithings/wland).
 
 import { ASSET_BASE } from '../apps/versions.js';
 
 const HOME = '/home/user';
+const WAYLAND_PORT = 1023; // the relay dials the host here (wlandr --link vsock:2:1023)
+const RELAY = '/usr/lib/kw/wlandr', WLAND = '/usr/lib/kw/bin/wland';
 const ACTIVITY_DEBOUNCE = 300, ACTIVITY_MAX_WAIT = 1000, WATCH_POLL_MS = 3000;
 const SIGNALS = { 1: 'SIGHUP', 2: 'SIGINT', 9: 'SIGKILL', 15: 'SIGTERM' };
 const TYPES = { 'regular file': 'file', 'regular empty file': 'file', directory: 'dir', 'symbolic link': 'link' };
@@ -81,6 +85,7 @@ class VM {
       persist: bool(pick('persist', 'persist', false)),
       cacheId: String(pick('cacheId', 'cache-id', 'quarto-os')),
       setup: String(pick('setup', 'setup', '') || ''),
+      gui: !/^(false|0)$/.test(String(pick('gui', 'gui', true))),
       network: network === false || network === 'false' ? false : network,
       nix: !/^(false|0)$/.test(String(pick('nix', 'nix', true))),
       nixCache: !/^(false|0)$/.test(String(pick('nixCache', 'nix-cache', true))),
@@ -92,7 +97,9 @@ class VM {
     this.home = HOME;
     this.status = '';
     this.isReady = false;
-    this._listeners = { status: new Set(), activity: new Set() };
+    this._listeners = { status: new Set(), activity: new Set(), display: new Set() };
+    this._gui = null; // {listener, pending, display} once the guest can show GUI apps
+    this.gui = false; // true once GUI apps can open windows on the page
     this._act = { timer: 0, first: 0, last: 0 };
     this._watches = new Map();
     this.ready = this._boot().then(
@@ -103,12 +110,14 @@ class VM {
 
   // --- events -------------------------------------------------------------
 
-  /** on('status', cb(msg)) | on('activity', cb()). Returns an unsubscribe function. */
+  /** on('status', cb(msg)) | on('activity', cb()) | on('display', cb()): a GUI app wants a
+   *  display and none is attached (attach one with attachDisplay). Returns an unsubscribe function. */
   on(evt, cb) {
     const set = this._listeners[evt];
     if (!set) throw new Error(`Unknown VM event "${evt}"`);
     set.add(cb);
     if (evt === 'status' && !this.isReady && this.status) safe(cb, this.status);
+    if (evt === 'display' && this._gui?.pending && !this._gui.display) queueMicrotask(() => set.has(cb) && safe(cb));
     return () => set.delete(cb);
   }
   off(evt, cb) { this._listeners[evt]?.delete(cb); }
@@ -172,9 +181,10 @@ class VM {
         (lock) => { resolve(!!lock); return lock && new Promise(() => {}); }));
       disks = [{ kind: 'data', template: 'bundled', name: cacheId, mode: owner ? 'persistent' : 'snapshot' }];
     }
+    const gui = this.config.gui && !!manifest.wland; // images built before GUI support have no relay
     this._setStatus('Booting Linux…');
     this._k = await uk.createKernel({
-      kernel: await kernel, distro: asset(manifest.image), memoryMiB: this.config.memory, disks, net,
+      kernel: await kernel, distro: asset(manifest.image), memoryMiB: this.config.memory, disks, net, shm: gui,
       log: (m) => console.debug('[quarto-os vm]', m),
     });
     this._k.exited.then((e) => { if (this.isReady) this._setStatus(`Linux stopped (${e.reason || e.kind || 'exit'})`); });
@@ -184,6 +194,7 @@ class VM {
       .then((r) => { if (r.exitCode) console.warn('[quarto-os vm] nixpkg setup failed:', r.stderr); }, () => {});
     // Fetch git's files in the background, so the first git command is quick.
     this._k.exec('/bin/sh', ['-c', 'cd /tmp && git init -q .qos-warm && git -C .qos-warm status; rm -rf .qos-warm']).catch(() => {});
+    if (gui) await this._startGui().catch((e) => console.warn('[quarto-os vm] no GUI apps:', e.message));
     await this._installPackages(nix);
     await this._runSetup();
     if (persist) addEventListener('pagehide', () => this.save());
@@ -218,6 +229,104 @@ class VM {
     const r = await this._exec(script, { cwd: HOME, onOutput: this._lines('[quarto-os setup]'), shell: '/bin/bash' });
     if (r.code === 0) await this._exec(`mkdir -p ~/.cache/quarto-os && date > ${marker}`);
     else { console.warn(`[quarto-os vm] setup script failed (exit ${r.code})`); this._setStatus(`Setup script failed (exit ${r.code})`); }
+  }
+
+  // --- GUI apps ------------------------------------------------------------
+  //
+  // The guest runs wland's relay (wlandr), the Wayland server GUI apps
+  // connect to. It dials the page over vsock only when the first app
+  // connects (--link-on-demand), and the page loads wland's compositor only
+  // then. App buffers stay in guest memory, read in place through kwshm.
+  // Shells find the relay's socket in /run/user/UID (the kw layer's
+  // /etc/profile.d/kw-wayland.sh) and get WAYLAND_DISPLAY and toolkit hints.
+
+  async _startGui() {
+    if (!this._k.vsock || !this._k.shm) throw new Error('the kernel has no vsock or kwshm');
+    const uid = (await this._run('id', 'id', ['-u'])).trim();
+    const gid = (await this._run('id', 'id', ['-g'])).trim();
+    await this._run('runtime dir', '/bin/sh', ['-c', `[ -x ${RELAY} ] || { echo "the guest image has no Wayland relay" >&2; exit 1; }
+      install -d -m 755 /run/user && install -d -m 700 -o ${uid} -g ${gid} /run/user/${uid}`], { user: 'root' });
+    this._gui = { listener: this._k.vsock.listen(WAYLAND_PORT), pending: null, display: null };
+    this._acceptGui();
+    // Starts the relay and waits for its socket (about 0.2 s).
+    await this._run('start the Wayland relay', WLAND, [], { cwd: HOME });
+    this.gui = true;
+  }
+
+  async _acceptGui() {
+    const g = this._gui;
+    for (;;) {
+      const conn = await g.listener.accept().catch(() => null);
+      if (!conn) return;
+      if (g.display) { g.display.push(conn); continue; }
+      g.pending?.reset();
+      g.pending = conn;
+      for (const cb of this._listeners.display) safe(cb);
+    }
+  }
+
+  /**
+   * Shows the guest's GUI apps in `container` (positioned, with a size: the apps' screen).
+   * opts: {onWindowsChange(windows), onEvent(ev)}. Resolves {wland, windows(), detach()},
+   * or null when GUI apps are off or another container already shows them.
+   */
+  async attachDisplay(container, opts = {}) {
+    await this.ready;
+    const g = this._gui;
+    if (!this.gui || !g || g.display) return null;
+    // The relay's connections, one after another: the one waiting, then every redial.
+    const queue = [], takers = [];
+    let ended = false;
+    const display = g.display = {
+      push(conn) { const t = takers.shift(); if (t) t({ value: conn, done: false }); else queue.push(conn); },
+      end() { ended = true; for (const c of queue.splice(0)) c.reset(); for (const t of takers.splice(0)) t({ value: undefined, done: true }); },
+    };
+    if (g.pending) { display.push(g.pending); g.pending = null; }
+    const source = {
+      [Symbol.asyncIterator]: () => ({
+        next: () => queue.length ? Promise.resolve({ value: queue.shift(), done: false })
+          : ended ? Promise.resolve({ value: undefined, done: true }) : new Promise((r) => takers.push(r)),
+        return: () => { display.end(); return Promise.resolve({ value: undefined, done: true }); },
+      }),
+      close: () => display.end(), // the link is done: keep listening for the next display
+    };
+    let wl;
+    try {
+      const wland = await import(new URL('wland/client.mjs', this._assets).href);
+      wl = await wland.createWland({
+        container,
+        link: wland.createStreamLink(source),
+        buffers: shmBuffers(this._k.shm),
+        onWindowsChange: () => opts.onWindowsChange?.(wl ? wl.windows() : []),
+        onEvent: (ev) => { if (ev.type === 'error') console.warn('[quarto-os gui]', ev.detail ?? ev); opts.onEvent?.(ev); },
+      });
+    } catch (e) {
+      display.end();
+      if (g.display === display) g.display = null;
+      throw e;
+    }
+    return {
+      wland: wl,
+      windows: () => wl.windows(),
+      /** Stops showing the apps here; they close (the relay redials for the next app). */
+      detach: () => {
+        if (g.display !== display) return;
+        g.display = null;
+        wl.dispose();
+        display.end();
+      },
+    };
+  }
+
+  /** Runs a GUI app in the background (`sh -c cmd` with the Wayland session), installing a missing
+   *  command first (nixpkgs, else apk). Resolves {code, output} when it exits. */
+  async launch(cmd, opts = {}) {
+    await this.ready;
+    if (!this.gui) throw new Error('GUI apps are not available on this VM');
+    await this._nixpkg;
+    const first = String(cmd).trim().split(/\s+/).find((w) => !/^\w+=/.test(w)) || '';
+    const install = /^[\w.+-]+$/.test(first) ? `command -v ${first} >/dev/null 2>&1 || { command -v nixpkg >/dev/null && nixpkg ${first}; } || /etc/kw-apk-install ${first} || exit 127\n` : '';
+    return this._exec(`. /etc/profile.d/kw-wayland.sh\n${install}exec /bin/sh -c ${shellQuote(String(cmd))}`, opts);
   }
 
   // --- internal operations (usable before `ready`, e.g. by setup) ----------
@@ -383,6 +492,20 @@ class VM {
     await new Promise((resolve) => { const r = indexedDB.deleteDatabase(`kwdisk:${this.config.cacheId}-v1`); r.onsuccess = r.onerror = r.onblocked = resolve; });
     location.reload();
   }
+}
+
+// wland's access to the apps' buffers: kwshm exports, read in place where the kernel allows.
+function shmBuffers(shm) {
+  const again = (e) => e?.code === 'EAGAIN'; // the guest is replacing the pages
+  return {
+    open: (handle) => shm.openId(handle.id),
+    close: (file) => void file.close(),
+    view(file, offset, length) {
+      if (!file.inPlace) return null;
+      try { return file.views(offset, length); } catch (e) { if (again(e)) return null; throw e; }
+    },
+    read: async (file, offset, dst) => dst.set(await file.read(offset, dst.length)),
+  };
 }
 
 /** Creates the shared machine; await vm.ready before using it. */

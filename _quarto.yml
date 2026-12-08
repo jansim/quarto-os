@@ -31,6 +31,8 @@ website:
             href: examples/git-lesson.qmd
           - text: "Desktop"
             href: examples/desktop.qmd
+          - text: "GUI apps"
+            href: examples/gui.qmd
           - text: "Slides (reveal.js)"
             href: examples/slides.qmd
       - text: "Reference"

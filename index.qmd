@@ -265,7 +265,7 @@ All attributes are optional.
 
 | Attribute | Meaning |
 |----------|------------------------------------------|
-| `app` | `content` (default; wraps the div's Markdown), `terminal`, `vscode`, `explorer` or `browser` |
+| `app` | `content` (default; wraps the div's Markdown), `terminal`, `vscode`, `explorer`, `display` or `browser` |
 | `title` | Title bar text (default: the app's name) |
 | `width`, `height` | Any CSS length (`420px`, `60%`, `50vh`); bare numbers mean pixels |
 | `x`, `y` | Position in pixels when the window floats (inside a desktop, a slide, or with `float=true`) |
@@ -284,6 +284,8 @@ All attributes are optional.
 | | `open` | Comma-separated files (relative to `folder`, else to `~`) opened as tabs |
 | `explorer` | `path` | Start directory |
 | | `hidden` | Show dotfiles such as `.git` (default `true`) |
+| `display` | `run` | A GUI app started once the display is up, e.g. `mousepad`; a missing command is installed first, as in a terminal |
+| | `cwd` | Working directory for `run` |
 | `browser` | `url` | Page shown in the window (see [Limitations](#limitations) for third-party sites) |
 | | `controls` | Show the toolbar with back/forward, reload, the address bar and *open in new tab* (default `true`); `false` shows just the page |
 
@@ -370,6 +372,7 @@ quarto-os:
     persist: false        # keep file changes across reloads (IndexedDB)
     cache-id: quarto-os   # IndexedDB cache name
     autoboot: false       # boot on page load instead of on the first VM window
+    gui: true             # GUI apps open their windows in a display window
     setup: |              # bash script, run once per fresh VM as `user`
       mkdir -p ~/repo
 ```
@@ -387,6 +390,7 @@ quarto-os:
 | `vm.persist` | `false` | Keep the guest's file changes (home, installed packages) in IndexedDB. They are written about every second; `await vm.save()` flushes at once |
 | `vm.cache-id` | `quarto-os` | Cache name; use separate ids for unrelated lessons |
 | `vm.autoboot` | `false` | Boot the VM as soon as the page loads |
+| `vm.gui` | `true` | Let Linux GUI (Wayland) apps open windows on the page, in a [`display` window](examples/gui.qmd). Costs nothing until an app starts |
 | `vm.setup` | — | Shell script run once in a fresh VM before any app attaches. Perfect for `git config`, sample files and folders |
 
 ### JavaScript API
@@ -440,6 +444,13 @@ you can instead bake tools into the image with
 `node dev/vm/build.mjs --packages "…"` (Alpine package names): the image is read on
 demand, so baked tools cost nothing until they run, and they work offline.
 
+**GUI apps.** The image carries the relay of [wland](https://github.com/pithings/wland),
+a Wayland compositor that runs in the page. Each boot starts the relay and gives every
+shell `WAYLAND_DISPLAY`, so a GUI app typed in a terminal just starts. Only when the first
+app connects does the page load wland's compositor and show the app in a `display`
+window. The apps' pixels are read straight from guest memory. See the
+[GUI apps example](examples/gui.qmd).
+
 **Persistence.** Changes vanish on reload unless `vm.persist` is enabled. The guest's
 file changes then go to IndexedDB about every second; running processes start fresh.
 
@@ -478,6 +489,10 @@ a service worker. Host the VM assets with your site and it works offline.
   read. Uncached parts of the image need the asset host after boot.
 - **Saving before navigation.** File changes are written about every second and on
   page exit; await `vm.save()` when the latest changes must be durable.
+- **GUI apps.** Wayland apps only: X11 apps such as tkinter or `xeyes` do not open
+  windows yet. GL apps render in software, and a large app's first start takes a while
+  (GTK apps about ten seconds). One `display` window shows the apps at a time; closing
+  it closes them.
 - **Devices.** Phones and other memory-constrained devices may be slow.
 
 ## Licensing {#licensing}
@@ -485,8 +500,9 @@ a service worker. Host the VM assets with your site and it works offline.
 The VM, [unkernel](https://github.com/pithings/unkernel), has an MIT licensed SDK and
 a GPL-2.0 kernel. The Alpine guest packages keep their individual licenses, including
 Linux, Bash, Git and BusyBox copyleft licenses; the [VM assets](vm-assets/SOURCES.txt)
-list their sources and [exact versions](vm-assets/packages.txt). xterm.js and Monaco
-Editor are MIT licensed.
+list their sources and [exact versions](vm-assets/packages.txt).
+[wland](https://github.com/pithings/wland), which draws the GUI apps' windows, is
+MPL-2.0 AND MIT licensed. xterm.js and Monaco Editor are MIT licensed.
 
 The demo images and the video on this site were generated for it and may be reused
 freely.

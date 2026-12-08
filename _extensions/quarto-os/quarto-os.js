@@ -33,6 +33,7 @@ const ICONS = {
   vscode: sq(lg('b', '#47b4ff', '#0b63c9'), '<g fill="none" stroke="#fff" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 21L12 32l11 11M41 21l11 11-11 11"/><path d="M36 17l-8 30" stroke-opacity=".7"/></g>'),
   explorer: sq(lg('b', '#f6f9fe', '#d3e3f6') + lg('f', '#7cc4ff', '#2e8ef0'), '<path d="M12 21a3 3 0 0 1 3-3h10l4 4h20a3 3 0 0 1 3 3v19H12z" fill="#1f73d6"/><path d="M12 27a3 3 0 0 1 3-3h34a3 3 0 0 1 3 3v18a3 3 0 0 1-3 3H15a3 3 0 0 1-3-3z" fill="url(#f)"/><path d="M12.5 28.5h39" stroke="#fff" stroke-opacity=".45"/>'),
   browser: sq(lg('b', '#fff', '#e1e4ea') + lg('g', '#62d2ff', '#1769e0'), '<circle cx="32" cy="32" r="20" fill="url(#g)"/><g fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="2"><ellipse cx="32" cy="32" rx="8.5" ry="20"/><path d="M12 32h40M15.5 21.5h33M15.5 42.5h33M32 12v40"/></g>'),
+  display: sq(lg('b', '#8e7cff', '#4b3bd1') + lg('s', '#9fd8ff', '#3f86f2'), '<rect x="11" y="14" width="42" height="29" rx="3.5" fill="#1b1d26"/><rect x="14" y="17" width="36" height="23" rx="1.5" fill="url(#s)"/><rect x="18" y="21" width="17" height="12" rx="1.5" fill="#fff" fill-opacity=".9"/><rect x="29" y="26" width="17" height="11" rx="1.5" fill="#fff" fill-opacity=".6"/><path d="M27 43h10l2 7H25z" fill="#d9dbe3"/><rect x="21" y="49" width="22" height="3" rx="1.5" fill="#d9dbe3"/>'),
   content: sq(lg('b', '#ffd86b', '#f29b1d'), '<path d="M20 13h17l9 9v29a2 2 0 0 1-2 2H20a2 2 0 0 1-2-2V15a2 2 0 0 1 2-2z" fill="#fff"/><path d="M37 13v9h9" fill="#e9e9ee"/><path d="M23 30h17M23 36h17M23 42h11" stroke="#b9bcc4" stroke-width="2.4" stroke-linecap="round"/>')
 };
 const light = (k, label, d) => `<button type="button" class="qos-light qos-${k}" aria-label="${label}" title="${label}"><svg viewBox="0 0 12 12"><path d="${d}"/></svg></button>`;
@@ -44,6 +45,7 @@ const apps = {
   terminal: { title: 'Terminal', icon: ICONS.terminal, module: 'apps/terminal.js', vm: true, size: [640, 380] },
   vscode: { title: 'Code', icon: ICONS.vscode, module: 'apps/vscode.js', vm: true, size: [900, 560] },
   explorer: { title: 'Files', icon: ICONS.explorer, module: 'apps/explorer.js', vm: true, size: [680, 420] },
+  display: { title: 'Display', icon: ICONS.display, module: 'apps/display.js', vm: true, size: [800, 520] },
   browser: { title: 'Browser', icon: ICONS.browser, vm: false, size: [820, 540], mount: mountBrowser },
   content: { title: 'Window', icon: ICONS.content, vm: false, size: [480, 320], mount: mountContent }
 };
@@ -530,6 +532,7 @@ function showAbout(desk) {
       row('unkernel', v.UNKERNEL_VERSION);
       row('Monaco Editor', config.cdn && config.cdn.monaco ? 'Custom build' : v.MONACO_VERSION);
       row('xterm.js', v.XTERM_VERSION);
+      if (v.WLAND_VERSION) row('wland', v.WLAND_VERSION);
     }).catch(() => row('Component versions', 'Unavailable'));
     const width = 340;
     const opts = { target: desk.el, title: 'About Quarto OS', content: panel, width,
@@ -752,10 +755,29 @@ const loadCSS = url => load(url, u => { const l = D.createElement('link'); l.rel
 let vmP = null;
 function vm() {
   if (vmP) return vmP;
-  vmP = import(baseUrl + 'vm/vm.js').then(m => m.createVM(config.vm || {}, { baseUrl }));
+  vmP = import(baseUrl + 'vm/vm.js').then(m => m.createVM(config.vm || {}, { baseUrl })).then(v => {
+    if (v.on) v.on('display', showDisplay);
+    return v;
+  });
   // Boot progress is shown inside each app window (terminal, editor, explorer).
   vmP.catch(() => { vmP = null; });
   return vmP;
+}
+
+// A GUI app connected and no Display shows apps: bring up a Display window (one
+// on the last terminal's desktop, else the page's first), or open one next to it.
+function showDisplay() {
+  const t = alive(QOS.lastTerminal) ? QOS.lastTerminal : null;
+  const desk = t && t.el.closest('.qos-desktop');
+  const open_ = windows.filter(w => w.app === 'display' && w.state !== 'closed');
+  const d = open_.find(w => desk && w.el.closest('.qos-desktop') === desk) || open_[0];
+  if (d) {
+    if (d.state === 'minimized' || d.state === 'collapsed') d.restore();
+    d.focus();
+    d.mount();
+    return;
+  }
+  open('display', { origin: t || undefined }).catch(err => console.error('[quarto-os] display', err));
 }
 
 // == init

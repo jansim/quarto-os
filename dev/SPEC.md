@@ -67,13 +67,14 @@ print("hi")
 {{< os vscode folder="~/repo" open="README.md" >}}
 {{< os explorer path="~" >}}
 {{< os browser url="https://quarto.org" >}}
+{{< os display run="mousepad" >}}
 ````
 
 Window attributes (all optional):
 
 | attr | meaning |
 |---|---|
-| `app` | `content` (default; wraps the div's markdown), `terminal`, `vscode`, `explorer`, `browser` |
+| `app` | `content` (default; wraps the div's markdown), `terminal`, `vscode`, `explorer`, `display`, `browser` |
 | `title` | title bar text (default: app title) |
 | `width`, `height` | CSS lengths; bare numbers mean px |
 | `x`, `y` | position (px) when floating (inside a desktop, a slide, or `float=true`) |
@@ -84,6 +85,7 @@ Window attributes (all optional):
 | terminal | `cwd`, `run` (command typed after the shell starts; `;`-separated ok) |
 | vscode | `folder` (workspace root; absent → no folder open), `open` (comma-separated files relative to folder, else `~`) |
 | explorer | `path` (start dir), `hidden` (`true` shows dotfiles; default true) |
+| display | `run` (GUI app started once the display is up; a missing command is installed first), `cwd` |
 | browser | `url`, `controls` (`false` → no toolbar: back/forward, reload, address bar, open in new tab; default true) |
 
 Paths may start with `~` (= VM home, `/home/user`).
@@ -185,7 +187,7 @@ export async function mount(win, opts, os) {
   // render into win.body; may call os.vm(), os.open(), os.loadScript() …
   return {           // instance (all optional)
     focus() {}, dispose() {},
-    run(text) {},    // terminal only: type text + "\r" once the shell is ready
+    run(text) {},    // terminal: type text + "\r" once the shell is ready; display: start each line as a GUI app
   };
 }
 ```
@@ -203,6 +205,7 @@ vm.ready                    // Promise resolved when the guest answers
 vm.home                     // "/home/user"
 vm.on('status', cb)         // boot progress strings, e.g. "Booting Linux…"
 vm.on('activity', cb)       // debounced after terminal output/exec, used to refresh views
+vm.on('display', cb)        // a GUI app connected and no display is attached: the core opens/mounts a Display window
 vm.openSession({cols, rows, cwd, cmd, env}) → Promise<Session>   // pty running bash -l (or cmd)
   session.write(str | Uint8Array); session.resize(cols, rows)
   session.onData(cb /* Uint8Array */); session.onExit(cb /* code */); session.close()
@@ -213,6 +216,10 @@ vm.writeFile(path, data /* string|Uint8Array */) → Promise<void>
 vm.exec(cmd, {cwd}) → Promise<{code, output}>   // sh -c as user, stdout+stderr merged
 vm.mkdir(path); vm.remove(path /* recursive */); vm.rename(from, to)
 vm.watch(dir, cb) → unsubscribe   // cb(entries) when the listing changes (polling, nudged by 'activity')
+vm.gui            // true once GUI apps can open windows (vm.gui config, wland in the assets)
+vm.attachDisplay(container, {onWindowsChange, onEvent}) → Promise<{wland, windows(), detach()} | null>
+                  // wland's compositor shows the apps in container; null if another display has them
+vm.launch(cmd, {cwd}) → Promise<{code, output}>   // GUI app in the Wayland session; resolves on exit
 vm.save()         // with persist: flush file changes to IndexedDB now
 vm.reset()        // wipe the persisted changes and reload the page
 ```

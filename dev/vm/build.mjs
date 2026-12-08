@@ -6,22 +6,25 @@
 // The guest is unkernel's Alpine image plus bash and git (and --packages),
 // set up inside unkernel itself with apk. Unless --no-nix, the assets also get
 // the index for installing nixpkgs packages in the page, and the image their
-// shared base (glibc; see nix-assets.mjs). Only Node 24+ and network access are
+// shared base (glibc; see nix-assets.mjs). The image also carries wland's
+// relay (wlandr) and a font for GUI apps, whose windows the page draws with
+// wland's compositor. Only Node 24+ and network access are
 // needed. The kernel reads zstd-compressed erofs: with a host mkfs.erofs that
 // has zstd (erofs-utils >= 1.8; or MKFS_EROFS=path) the image is about 3x
 // smaller, otherwise the guest packs it uncompressed (fine for offline builds).
 import { createKernel, fetchDistro, directBackend, nodeFs } from 'unkernel';
 import { buildNix } from './nix-assets.mjs';
 import { createHash } from 'node:crypto';
-import { cp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
-import { gzipSync } from 'node:zlib';
+import { brotliDecompressSync, gzipSync } from 'node:zlib';
 import path from 'node:path';
 
 const arg = (name, dflt) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : dflt; };
 const here = path.dirname(new URL(import.meta.url).pathname);
 const out = path.resolve(arg('out', path.join(here, '../../vm-assets')));
-const packages = ['bash', 'git', 'ncurses-terminfo-base', ...arg('packages', '').split(/\s+/).filter(Boolean)];
+// font-dejavu: GUI apps carry fontconfig but no font.
+const packages = ['bash', 'git', 'ncurses-terminfo-base', 'font-dejavu', ...arg('packages', '').split(/\s+/).filter(Boolean)];
 const version = async name => JSON.parse(await readFile(path.join(here, 'node_modules', name, 'package.json'), 'utf8')).version;
 const dist = path.join(here, 'node_modules/unkernel/dist');
 const mkfs = process.env.MKFS_EROFS || 'mkfs.erofs';
@@ -33,6 +36,10 @@ const nix = process.argv.includes('--no-nix') ? null : buildNix(out); // runs wh
 nix?.catch(() => {});
 
 // --- guest image ---------------------------------------------------------
+// wland's relay, a static aarch64 binary from the same release as the page's
+// compositor (they speak one protocol); the kw layer's `wland` starts it.
+const wlandDist = path.join(here, 'node_modules/wland/dist');
+await writeFile(path.join(out, 'wlandr'), brotliDecompressSync(await readFile(path.join(wlandDist, 'wlandr-linux-arm64.br'))));
 const vm = await createKernel({
   distro: await fetchDistro('alpine'), memoryMiB: 2048, net: directBackend(),
   mounts: { '/out': nodeFs(out) }, log: () => {},
@@ -48,6 +55,7 @@ const repos = `main=$(head -n1 /etc/apk/repositories); main=http:\${main#https:}
 await sh('install packages', `${repos}
   apk add -q --no-cache --repositories-file /dev/null "$@" ${packages.join(' ')}
   sed -i 's|^\\(user:.*:\\)/bin/[a-z]*sh$|\\1/bin/bash|' /etc/passwd
+  install -D -m 755 /out/wlandr /usr/lib/kw/wlandr && rm /out/wlandr
   printf '[init]\n\tdefaultBranch = main\n[user]\n\tname = Student\n\temail = student@example.com\n' > /etc/gitconfig
   echo quarto-os-$(date -u +%Y%m%d%H%M%S) > /usr/lib/kw-image
   apk list -I 2>/dev/null | sort > /out/packages.txt`);
@@ -85,6 +93,10 @@ await cp(path.join(dist, 'web.mjs'), path.join(out, 'unkernel/web.mjs'));
 await cp(path.join(dist, '_chunks/core.mjs'), path.join(out, 'unkernel/_chunks/core.mjs'));
 await writeFile(path.join(out, 'unkernel/unkernel.wasm.gz'), gzipSync(await readFile(path.join(dist, 'unkernel.wasm')), { level: 9 }));
 for (const f of ['LICENSE', 'LICENSE-MIT', 'THIRD-PARTY.md']) await cp(path.join(dist, '..', f), path.join(out, 'unkernel', f));
+await mkdir(path.join(out, 'wland'));
+for (const f of await readdir(wlandDist))
+  if (/\.(mjs|wasm)$/.test(f) && !/^(cli|index|headless)\.mjs$/.test(f)) await cp(path.join(wlandDist, f), path.join(out, 'wland', f));
+await cp(path.join(wlandDist, '../LICENSE'), path.join(out, 'wland/LICENSE'));
 await cp(path.join(here, 'node_modules/monaco-editor/min/vs'), path.join(out, 'monaco/vs'), { recursive: true });
 await cp(path.join(here, 'node_modules/monaco-editor/LICENSE'), path.join(out, 'monaco/LICENSE'));
 if (nix) {
@@ -92,8 +104,8 @@ if (nix) {
   await cp(path.join(here, 'node_modules/fzstd/LICENSE'), path.join(out, 'nix/fzstd.LICENSE'));
 }
 
-const [unkernel, monaco] = [await version('unkernel'), await version('monaco-editor')];
-await writeFile(path.join(out, 'manifest.json'), JSON.stringify({ unkernel, image: imageName, monaco, nix: (await nix)?.manifest }, null, 2) + '\n');
+const [unkernel, monaco, wland] = [await version('unkernel'), await version('monaco-editor'), await version('wland')];
+await writeFile(path.join(out, 'manifest.json'), JSON.stringify({ unkernel, image: imageName, monaco, wland, nix: (await nix)?.manifest }, null, 2) + '\n');
 await writeFile(path.join(out, 'SOURCES.txt'), `Quarto OS VM assets
 
 unkernel ${unkernel} (kernel and SDK: MIT AND GPL-2.0-only)
@@ -101,6 +113,8 @@ unkernel ${unkernel} (kernel and SDK: MIT AND GPL-2.0-only)
 Guest: Alpine Linux packages (each under its own license), listed in packages.txt.
   Sources: https://gitlab.alpinelinux.org/alpine/aports (the APKBUILD of each package
   names its upstream source); built by dev/vm/build.mjs in https://github.com/jansim/quarto-os
+wland ${wland} (MPL-2.0 AND MIT; compositor in wland/, relay at /usr/lib/kw/wlandr)
+  https://github.com/pithings/wland  ·  npm: wland@${wland}
 Monaco Editor ${monaco} (MIT): https://github.com/microsoft/monaco-editor
 ${nix ? `nixpkgs (in /nix/store, listed in packages.txt; each under its own license): https://github.com/NixOS/nixpkgs
   Package index: nix/, from https://github.com/nix-community/nix-index-database

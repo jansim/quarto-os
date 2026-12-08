@@ -1,0 +1,76 @@
+---
+title: "GUI apps"
+subtitle: "Real Linux desktop apps, with their windows right in your page."
+quarto-os:
+  vm:
+    asset-base: vm-assets/
+    setup: |
+      printf 'Shopping list\n\n- apples\n- bread\n- coffee\n' > ~/notes.txt
+---
+
+The Linux VM can run graphical apps too. A `display` window is the screen they open
+their windows on: GTK, Qt, SDL and other [Wayland](https://wayland.freedesktop.org) apps
+run in the guest, and their windows are drawn in the page by
+[wland](https://github.com/pithings/wland), a Wayland compositor compiled to
+WebAssembly. Nothing runs on a server.
+
+::: {.callout-note collapse="true"}
+## Which apps?
+This site's guest image comes with the text editor `mousepad` and the terminal `foot`.
+Other Wayland apps install from nixpkgs the first time you start them, like any missing
+command. Large toolkits need room: the installed files live in guest memory, so raise
+`vm.memory` for a GTK or Qt app from nixpkgs, or bake the app into the image with
+`node dev/vm/build.mjs --packages "…"`. A GTK app's first start takes about ten seconds.
+X11 apps (tkinter, `xeyes`) do not open windows yet.
+:::
+
+## Try it
+
+::: {#gui-desk .os-desktop height="600px" dock="terminal,display,explorer"}
+
+::: {#screen .os-window app="display" x=196 y=14 width=590 height=440}
+:::
+
+::: {#gui-term .os-window app="terminal" x=14 y=280 width=410 height=210}
+:::
+
+:::
+
+Start `mousepad ~/notes.txt`{.os-run target="screen"} in the display, or type a GUI app
+into the terminal: `foot &`{.os-run target="gui-term"}. After saving in the editor,
+`cat ~/notes.txt`{.os-run target="gui-term"} shows your changes: the apps and the shell
+share one machine.
+
+Windows move by their title bar (or with <kbd>Alt</kbd>+drag) and take the keyboard when
+you click them. Copy and paste works with the page's clipboard.
+
+## A display window
+
+A display is a window with `app="display"`. Its `run` attribute starts an app once the VM
+is up, and `.os-run` snippets aimed at a display start apps in it:
+
+````markdown
+::: {#screen .os-window app="display" height="420px" run="mousepad ~/notes.txt"}
+:::
+
+Start `foot`{.os-run target="screen"}.
+````
+
+Shells know about the display, so a GUI app typed in a terminal opens its window there
+too. When a page has no display yet, the first GUI app opens one next to the terminal,
+on its desktop if it has one. Add `display` to a desktop's `dock` to let readers open
+one themselves.
+
+The VM's apps show in one display at a time: the one on the terminal's desktop, else the
+page's first display, else a new one. Closing the display closes the apps in it.
+
+## Turning it off
+
+GUI support costs nothing until an app starts: the page loads the compositor only then.
+To leave it out entirely, set `vm.gui` to `false`:
+
+```yaml
+quarto-os:
+  vm:
+    gui: false
+```

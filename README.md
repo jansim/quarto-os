@@ -12,10 +12,12 @@ source control, all running in the reader's browser.
 
 - **Content windows** around any Markdown: images, video, code, callouts — inline,
   side by side, or floating and draggable; light and dark chrome.
-- **Apps on a real VM**: `terminal`, `vscode`, `explorer` (and `browser`), all backed by
+- **Apps on a real VM**: `terminal`, `vscode`, `explorer`, `display` (and `browser`), all backed by
   one Linux VM per page, powered by [unkernel](https://github.com/pithings/unkernel): a
   real Linux kernel compiled to WebAssembly. `git` is ready at once; other commands
   install on first use. No server needed.
+- **GUI apps**: Linux desktop apps (Wayland) open their windows in a `display` window,
+  drawn by [wland](https://github.com/pithings/wland)'s compositor in the page.
 - **Desktop** with wallpaper, menubar and dock; multiple instances of each app.
 - **Launch buttons** and clickable **run snippets** that type commands into a terminal.
 - **Lazy**: pages only load a small core; xterm.js, Monaco and the VM are loaded when
@@ -51,6 +53,7 @@ Click to run: `python3 --version`{.os-run target="shell"}
 
 {{< os vscode folder="~/repo" open="README.md" >}}
 {{< os explorer path="~" >}}
+{{< os display run="mousepad" >}}
 
 ::: {#desk .os-desktop height="520px" dock="terminal,vscode,explorer"}
 ::: {.os-window app="terminal" x=40 y=40 width=520 height=300}
@@ -64,7 +67,7 @@ Click to run: `python3 --version`{.os-run target="shell"}
 
 | Attribute | Meaning |
 |---|---|
-| `app` | `content` (default), `terminal`, `vscode`, `explorer`, `browser` |
+| `app` | `content` (default), `terminal`, `vscode`, `explorer`, `display`, `browser` |
 | `title` | Title bar text |
 | `width`, `height` | CSS lengths; bare numbers are px |
 | `x`, `y` | Position (px) when floating (desktop, slide, or `float=true`) |
@@ -75,6 +78,7 @@ Click to run: `python3 --version`{.os-run target="shell"}
 | terminal | `cwd`, `run` (command typed once the shell is ready; `;`-separated ok) |
 | vscode | `folder` (workspace root; none → no folder open), `open` (comma-separated files) |
 | explorer | `path` (start directory), `hidden` (show dotfiles, default `true`) |
+| display | `run` (GUI app to start, e.g. `mousepad`), `cwd` |
 | browser | `url`, `controls` (`false` hides back/forward, reload and the address bar; default `true`) |
 
 Desktops (`.os-desktop`) take `height` (default `480px`), `dock` (default
@@ -96,6 +100,7 @@ quarto-os:
     persist: false        # keep VM file changes across reloads (IndexedDB)
     cache-id: quarto-os   # IndexedDB name for those changes
     autoboot: false       # boot on page load instead of on first VM window
+    gui: true             # GUI apps open their windows in a display window
     setup: |              # bash script run once per fresh VM before apps attach
       mkdir -p ~/repo
 ```
@@ -124,6 +129,13 @@ The full reference is on the [docs site](https://jansim.github.io/quarto-os/#ref
   Commands nixpkgs lacks fall back to `apk` through the guest network (a
   [Wisp](https://github.com/MercuryWorkshop/wisp-protocol) relay; unkernel's only
   accepts known origins, so set `vm.network` to your own `wss://…` relay for that).
+- **GUI apps** are Wayland clients of [wland](https://github.com/pithings/wland)'s relay,
+  which the image carries and each boot starts. Shells get `WAYLAND_DISPLAY`, so
+  `foot` or `mousepad` typed in a terminal just works. The relay dials the page only
+  when the first app connects; the page then loads wland's compositor (WebAssembly) and
+  shows the app in the page's `display` window, opening one if there is none. The apps'
+  pixels stay in guest memory and are read in place. X11 apps (tkinter, xeyes) are not
+  supported yet.
 - The VM works on ordinary static hosts, including GitHub Pages. It needs no
   cross-origin isolation headers or service worker.
 - Changes are temporary by default. `persist: true` keeps the guest's file changes
@@ -177,5 +189,6 @@ set **Settings → Pages → Build and deployment → Source** to **GitHub Actio
   kernel GPL-2.0. The Alpine guest packages keep their own licenses (Linux, Git, Bash
   and BusyBox are copyleft). The VM assets include `SOURCES.txt` with source links
   and `packages.txt` with exact package versions.
+- [wland](https://github.com/pithings/wland) (compositor and relay) is MPL-2.0 AND MIT.
 - xterm.js and Monaco Editor are MIT licensed. The demo images and video were
   generated for this project.
