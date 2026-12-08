@@ -111,7 +111,7 @@ full reveal.js support.
 ## Try it {#try-it}
 
 This is a small desktop. Drag the windows, then click an icon in the dock to open a
-terminal, the editor or the file explorer. The first VM app you open boots Linux
+terminal, the editor, the file explorer or a web browser. The first VM app you open boots Linux
 in your browser (it downloads a few megabytes on the first visit), every further app
 attaches to the same machine.
 
@@ -121,7 +121,7 @@ attaches to the same machine.
 **Welcome!** This desktop is written in Markdown. Try to:
 
 - **drag** a window by its title bar,
-- click the **dock** to open a terminal, VS Code or the explorer,
+- click the **dock** to open a terminal, VS Code, the explorer or a browser,
 - open **several** terminals — they all share one VM.
 :::
 
@@ -285,6 +285,7 @@ All attributes are optional.
 | `explorer` | `path` | Start directory |
 | | `hidden` | Show dotfiles such as `.git` (default `true`) |
 | `browser` | `url` | Page shown in the window (see [Limitations](#limitations) for third-party sites) |
+| | `controls` | Show the toolbar with back/forward, reload, the address bar and *open in new tab* (default `true`); `false` shows just the page |
 
 Paths may start with `~`, which means the VM user's home directory `/home/user`.
 
@@ -314,7 +315,7 @@ nested inside it become floating windows on the desktop:
 |----------|------------------------------------------|
 | `#id` | Id used as `target` by launchers |
 | `height` | Desktop height (default `480px`) |
-| `dock` | Comma-separated apps shown in the dock (default `terminal,vscode,explorer`); each click opens a new instance |
+| `dock` | Comma-separated apps shown in the dock (default `terminal,vscode,explorer,browser`); each click opens a new instance |
 | `menubar` | `true`/`false` — show the menubar (default `true`) |
 | `title` | App name shown in the menubar |
 | `wallpaper` | Background image URL |

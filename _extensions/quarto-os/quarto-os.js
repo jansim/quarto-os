@@ -440,26 +440,67 @@ function mountContent(win, opts) {
   return {};
 }
 
+// `controls=false` hides the toolbar (back, forward, reload, address, open in new tab).
+// Back/forward walk the addresses this window navigated to, plus same-origin
+// in-page navigations seen on load (cross-origin ones can't be observed).
 function mountBrowser(win, opts) {
   const b = win.body;
   b.classList.add('qos-browser');
-  const bar = h('form', 'qos-urlbar', '<button type="button" aria-label="Reload" title="Reload">↻</button>' +
+  const controls = opts.controls == null || yes(opts.controls);
+  const bar = h('form', 'qos-urlbar',
+    '<button type="button" data-nav="back" aria-label="Back" title="Back">‹</button>' +
+    '<button type="button" data-nav="forward" aria-label="Forward" title="Forward">›</button>' +
+    '<button type="button" data-nav="reload" aria-label="Reload" title="Reload">↻</button>' +
     '<input type="text" spellcheck="false" aria-label="Address"><a target="_blank" rel="noopener" title="Open in new tab">↗</a>');
   const frame = h('iframe', 'qos-frame'), input = bar.querySelector('input'), link = bar.querySelector('a');
+  const [back, fwd, reload] = bar.querySelectorAll('button');
   frame.setAttribute('credentialless', ''); // lets cross-origin pages load on cross-origin isolated pages (Chromium)
   frame.setAttribute('allow', 'fullscreen; clipboard-write');
-  b.append(bar, frame);
+  if (controls) b.append(bar); else b.classList.add('qos-nocontrols');
+  b.append(frame);
+  const hist = [];
+  let idx = -1;
+  const show = u => {
+    link.href = u;
+    input.value = u === 'about:blank' ? '' : u;
+    back.disabled = idx <= 0;
+    fwd.disabled = idx >= hist.length - 1;
+    if (!opts.title) { try { win.setTitle(new URL(u, location.href).host || 'Browser'); } catch (e) { win.setTitle(u); } }
+  };
+  const load = u => {
+    // replace() keeps these navigations out of the host page's history
+    try { if (frame.contentWindow && frame.src) { frame.contentWindow.location.replace(new URL(u, location.href).href); return; } } catch (e) { /* fall back to src */ }
+    frame.src = u;
+  };
   const go = u => {
     u = String(u || '').trim() || 'about:blank';
     if (!/^[a-z][\w+.-]*:|^[/.]/i.test(u)) u = 'https://' + u;
-    frame.src = link.href = u;
-    input.value = u === 'about:blank' ? '' : u;
-    if (!opts.title) { try { win.setTitle(new URL(u, location.href).host || 'Browser'); } catch (e) { win.setTitle(u); } }
+    hist.splice(idx + 1, Infinity, u);
+    idx = hist.length - 1;
+    load(u);
+    show(u);
   };
+  const step = d => {
+    const i = idx + d;
+    if (i < 0 || i >= hist.length) return;
+    idx = i;
+    load(hist[i]);
+    show(hist[i]);
+  };
+  frame.addEventListener('load', () => {
+    let u;
+    try { u = frame.contentWindow.location.href; } catch (e) { return; } // cross-origin
+    if (!u || u === 'about:blank' || u === new URL(hist[idx] || 'about:blank', location.href).href) return;
+    hist.splice(idx + 1, Infinity, u);
+    idx = hist.length - 1;
+    show(u);
+  });
   bar.addEventListener('submit', e => { e.preventDefault(); go(input.value); });
-  bar.firstChild.onclick = () => { const s = frame.src; frame.src = 'about:blank'; setTimeout(() => { frame.src = s; }, 30); };
+  back.onclick = () => step(-1);
+  fwd.onclick = () => step(1);
+  reload.onclick = () => { const s = hist[idx] || frame.src; frame.src = 'about:blank'; setTimeout(() => { frame.src = s; }, 30); };
   go(opts.url);
-  return { navigate: go, focus() { input.focus(); } };
+  return { navigate: go, back: () => step(-1), forward: () => step(1), focus() { if (controls) input.focus(); else frame.focus(); } };
 }
 
 // == desktop
@@ -534,7 +575,7 @@ class Desktop {
   wins() { return windows.filter(w => w.desk === this && w.state !== 'closed'); }
 
   dock() {
-    const list = (this.opts.dock == null ? 'terminal,vscode,explorer' : this.opts.dock).split(/[\s,]+/).filter(Boolean);
+    const list = (this.opts.dock == null ? 'terminal,vscode,explorer,browser' : this.opts.dock).split(/[\s,]+/).filter(Boolean);
     if (!list.length) { this.el.classList.add('qos-nodock'); return; }
     const dock = this.dockEl = h('div', 'qos-dock'), box = h('div', 'qos-dock-apps');
     this.minBox = h('div', 'qos-dock-min');

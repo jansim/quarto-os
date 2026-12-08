@@ -206,7 +206,8 @@
 .qos-urlbar { flex: none; display: flex; align-items: center; gap: 2px; margin: 0; padding: 5px 8px; border-bottom: 1px solid var(--qos-divider); background: var(--qos-bar); }
 .qos-urlbar :is(button, a) { width: 26px; height: 24px; margin: 0; padding: 0; border: 0; border-radius: 6px; background: none; color: #747478; font: 15px/24px var(--qos-font); text-align: center; text-decoration: none; cursor: pointer; }
 
-.qos-urlbar :is(button, a):hover { background: rgba(128,128,128,.16); }
+.qos-urlbar :is(button, a):disabled { opacity: .35; cursor: default; background: none; }
+.qos-urlbar :is(button, a):hover:not(:disabled) { background: rgba(128,128,128,.16); }
 .qos-urlbar input { flex: 1; min-width: 0; height: 24px; margin: 0 6px; padding: 0 10px; border: 0; border-radius: 7px; outline: none; background: rgba(128,128,128,.14); color: var(--qos-fg); font: 12.5px var(--qos-font); text-align: center; }
 .qos-urlbar input:focus { background: var(--qos-bg); box-shadow: 0 0 0 3px rgba(10,124,255,.35); text-align: left; }
 .qos-frame { display: block; flex: 1 1 auto; width: 100%; min-height: 0; max-width: none !important; max-height: none !important; margin: 0; border: 0; background: #fff; }
