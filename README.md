@@ -75,10 +75,10 @@ Click to run: `python3 --version`{.os-run target="shell"}
 | terminal | `cwd`, `run` (command typed once the shell is ready; `;`-separated ok) |
 | vscode | `folder` (workspace root; none → no folder open), `open` (comma-separated files) |
 | explorer | `path` (start directory), `hidden` (show dotfiles, default `true`) |
-| browser | `url` |
+| browser | `url`, `controls` (`false` hides back/forward, reload and the address bar; default `true`) |
 
 Desktops (`.os-desktop`) take `height` (default `480px`), `dock` (default
-`terminal,vscode,explorer`), `menubar` (default `true`), `title` and `wallpaper`.
+`terminal,vscode,explorer,browser`), `menubar` (default `true`), `title` and `wallpaper`.
 
 ### Document options
 

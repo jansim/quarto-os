@@ -84,7 +84,7 @@ Window attributes (all optional):
 | terminal | `cwd`, `run` (command typed after the shell starts; `;`-separated ok) |
 | vscode | `folder` (workspace root; absent → no folder open), `open` (comma-separated files relative to folder, else `~`) |
 | explorer | `path` (start dir), `hidden` (`true` shows dotfiles; default true) |
-| browser | `url` |
+| browser | `url`, `controls` (`false` → no toolbar: back/forward, reload, address bar, open in new tab; default true) |
 
 Paths may start with `~` (= VM home, `/home/user`).
 
@@ -97,7 +97,7 @@ Paths may start with `~` (= VM home, `/home/user`).
 :::
 ````
 
-`height` default `480px`; `dock` default `terminal,vscode,explorer`;
+`height` default `480px`; `dock` default `terminal,vscode,explorer,browser`;
 `menubar` default `true`; `title` = app name shown in the menubar.
 Nested `.os-window`s become floating windows inside the desktop.
 
