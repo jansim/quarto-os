@@ -490,9 +490,9 @@ a service worker. Host the VM assets with your site and it works offline.
 - **Saving before navigation.** File changes are written about every second and on
   page exit; await `vm.save()` when the latest changes must be durable.
 - **GUI apps.** Wayland apps only: X11 apps such as tkinter or `xeyes` do not open
-  windows yet. GL apps render in software, and a large app's first start takes a while
-  (GTK apps about ten seconds). One `display` window shows the apps at a time; closing
-  it closes them.
+  windows yet. GL apps render in software. A GTK app from nixpkgs downloads for about
+  half a minute on first start and needs `vm.memory: 1024` for its files. One `display`
+  window shows the apps at a time; closing it closes them.
 - **Devices.** Phones and other memory-constrained devices may be slow.
 
 ## Licensing {#licensing}

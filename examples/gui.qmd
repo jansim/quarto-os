@@ -4,6 +4,7 @@ subtitle: "Real Linux desktop apps, with their windows right in your page."
 quarto-os:
   vm:
     asset-base: vm-assets/
+    memory: 1024          # room for a GTK app's files from nixpkgs
     setup: |
       printf 'Shopping list\n\n- apples\n- bread\n- coffee\n' > ~/notes.txt
 ---
@@ -16,11 +17,11 @@ WebAssembly. Nothing runs on a server.
 
 ::: {.callout-note collapse="true"}
 ## Which apps?
-This site's guest image comes with the text editor `mousepad` and the terminal `foot`.
-Other Wayland apps install from nixpkgs the first time you start them, like any missing
-command. Large toolkits need room: the installed files live in guest memory, so raise
-`vm.memory` for a GTK or Qt app from nixpkgs, or bake the app into the image with
-`node dev/vm/build.mjs --packages "…"`. A GTK app's first start takes about ten seconds.
+GUI apps install from nixpkgs the first time you start them, like any missing command:
+the terminal `foot` in a few seconds, the GTK text editor `mousepad` in about forty.
+Installed files live in guest memory, so this page raises `vm.memory` to 1024 MiB for
+GTK's. A lesson can also bake its apps into the image with
+`node dev/vm/build.mjs --packages "…"`, which makes their first start quicker.
 X11 apps (tkinter, `xeyes`) do not open windows yet.
 :::
 
@@ -36,10 +37,11 @@ X11 apps (tkinter, `xeyes`) do not open windows yet.
 
 :::
 
-Start `mousepad ~/notes.txt`{.os-run target="screen"} in the display, or type a GUI app
-into the terminal: `foot &`{.os-run target="gui-term"}. After saving in the editor,
-`cat ~/notes.txt`{.os-run target="gui-term"} shows your changes: the apps and the shell
-share one machine.
+Type a GUI app into the terminal, `foot`{.os-run target="gui-term"} (confirm the
+install with <kbd>Enter</kbd>), or start `mousepad ~/notes.txt`{.os-run target="screen"}
+in the display. The first start of each downloads it from nixpkgs. Once you have saved
+in the editor and closed `foot`, `cat ~/notes.txt`{.os-run target="gui-term"} shows your
+changes: the apps and the shell share one machine.
 
 Windows move by their title bar (or with <kbd>Alt</kbd>+drag) and take the keyboard when
 you click them. Copy and paste works with the page's clipboard.
