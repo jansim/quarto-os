@@ -1,14 +1,17 @@
 // Builds vm-assets/: the unkernel runtime, the guest image and Monaco.
 //
 //   npm ci --prefix dev/vm
-//   node dev/vm/build.mjs [--packages "python3 nano"] [--out vm-assets]
+//   node dev/vm/build.mjs [--packages "python3 nano"] [--out vm-assets] [--no-nix]
 //
 // The guest is unkernel's Alpine image plus bash and git (and --packages),
-// set up inside unkernel itself with apk. Only Node 24+ and network access are
+// set up inside unkernel itself with apk. Unless --no-nix, the assets also get
+// the index for installing nixpkgs packages in the page, and the image their
+// shared base (glibc; see nix-assets.mjs). Only Node 24+ and network access are
 // needed. The kernel reads zstd-compressed erofs: with a host mkfs.erofs that
 // has zstd (erofs-utils >= 1.8; or MKFS_EROFS=path) the image is about 3x
 // smaller, otherwise the guest packs it uncompressed (fine for offline builds).
 import { createKernel, fetchDistro, directBackend, nodeFs } from 'unkernel';
+import { buildNix } from './nix-assets.mjs';
 import { createHash } from 'node:crypto';
 import { cp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
@@ -26,6 +29,8 @@ const zstd = /zstd/.test(spawnSync(mkfs, ['--help'], { encoding: 'utf8' }).stdou
 
 await rm(out, { recursive: true, force: true });
 await mkdir(path.join(out, 'unkernel/_chunks'), { recursive: true });
+const nix = process.argv.includes('--no-nix') ? null : buildNix(out); // runs while apk installs
+nix?.catch(() => {});
 
 // --- guest image ---------------------------------------------------------
 const vm = await createKernel({
@@ -46,6 +51,13 @@ await sh('install packages', `${repos}
   printf '[init]\n\tdefaultBranch = main\n[user]\n\tname = Student\n\temail = student@example.com\n' > /etc/gitconfig
   echo quarto-os-$(date -u +%Y%m%d%H%M%S) > /usr/lib/kw-image
   apk list -I 2>/dev/null | sort > /out/packages.txt`);
+if (nix) {
+  const { base, paths } = await nix;
+  await writeFile(path.join(out, 'nix-base.tar'), base);
+  await sh('add nix base', `mkdir -p /nix/store && tar -x -C /nix/store -f /out/nix-base.tar
+    printf 'nixpkgs: /nix/store/%s\n' ${paths.join(' ')} >> /out/packages.txt`);
+  await rm(path.join(out, 'nix-base.tar'));
+}
 // The image is the distro plus this boot's changes, without the kernel's own layer.
 await sh('stage root', `mkdir -p /run/m
   mount -t overlay -o ro,lowerdir=/run/kw-lower/kw/tmp/upper:/run/kw-lower/kw/distro none /run/m
@@ -75,9 +87,13 @@ await writeFile(path.join(out, 'unkernel/unkernel.wasm.gz'), gzipSync(await read
 for (const f of ['LICENSE', 'LICENSE-MIT', 'THIRD-PARTY.md']) await cp(path.join(dist, '..', f), path.join(out, 'unkernel', f));
 await cp(path.join(here, 'node_modules/monaco-editor/min/vs'), path.join(out, 'monaco/vs'), { recursive: true });
 await cp(path.join(here, 'node_modules/monaco-editor/LICENSE'), path.join(out, 'monaco/LICENSE'));
+if (nix) {
+  await cp(path.join(here, 'node_modules/fzstd/esm/index.mjs'), path.join(out, 'nix/fzstd.mjs'));
+  await cp(path.join(here, 'node_modules/fzstd/LICENSE'), path.join(out, 'nix/fzstd.LICENSE'));
+}
 
 const [unkernel, monaco] = [await version('unkernel'), await version('monaco-editor')];
-await writeFile(path.join(out, 'manifest.json'), JSON.stringify({ unkernel, image: imageName, monaco }, null, 2) + '\n');
+await writeFile(path.join(out, 'manifest.json'), JSON.stringify({ unkernel, image: imageName, monaco, nix: (await nix)?.manifest }, null, 2) + '\n');
 await writeFile(path.join(out, 'SOURCES.txt'), `Quarto OS VM assets
 
 unkernel ${unkernel} (kernel and SDK: MIT AND GPL-2.0-only)
@@ -86,6 +102,9 @@ Guest: Alpine Linux packages (each under its own license), listed in packages.tx
   Sources: https://gitlab.alpinelinux.org/alpine/aports (the APKBUILD of each package
   names its upstream source); built by dev/vm/build.mjs in https://github.com/jansim/quarto-os
 Monaco Editor ${monaco} (MIT): https://github.com/microsoft/monaco-editor
-`);
+${nix ? `nixpkgs (in /nix/store, listed in packages.txt; each under its own license): https://github.com/NixOS/nixpkgs
+  Package index: nix/, from https://github.com/nix-community/nix-index-database
+fzstd ${await version('fzstd')} (MIT): https://github.com/101arrowz/fzstd
+` : ''}`);
 console.log(`${out}: ${imageName} (${(image.length / 1048576).toFixed(1)} MiB)`);
 process.exit(0);

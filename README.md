@@ -89,6 +89,9 @@ quarto-os:
     asset-base: https://jansim.github.io/quarto-os/vm-assets/
     memory: 512           # guest RAM in MiB
     boot-timeout: 120000  # milliseconds
+    packages: [jq, tree]  # nixpkgs packages to install at boot (commands or attributes)
+    nix: true             # offer missing commands from nixpkgs (no relay needed)
+    nix-cache: true       # keep those downloads in the browser's Cache Storage
     network: true         # guest internet via a Wisp relay (true, false or wss:// URL)
     persist: false        # keep VM file changes across reloads (IndexedDB)
     cache-id: quarto-os   # IndexedDB name for those changes
@@ -111,11 +114,16 @@ The full reference is on the [docs site](https://jansim.github.io/quarto-os/#ref
   `bash` and `git`, read on demand from a compressed image on the static asset host.
   Terminals are guest ptys; file operations and `exec()` run as guest programs
   (uid 1000), so there is no agent of our own.
-- Like on [unkernel.dev](https://unkernel.dev), a missing command is installed with
-  `apk` when you first type it in a terminal (`htop`, `python3`, `nano`, …). This needs
-  the guest network: a [Wisp](https://github.com/MercuryWorkshop/wisp-protocol) relay,
-  by default unkernel's, which only accepts known origins; set `vm.network` to your own
-  relay (`wss://…`) if installs fail. Lessons can also bake tools into the image (below).
+- Type a missing command in a terminal (`jq`, `htop`, `rg`, …) and it is offered from
+  [nixpkgs](https://github.com/NixOS/nixpkgs) and installed after a `[Y/n]` prompt;
+  `nixpkg NAME` installs one by hand and `vm.packages` at boot. The page itself downloads
+  the packages from `cache.nixos.org`, which allows cross-origin requests, so this needs
+  no relay and works on any host (`vm/nix.js`). Only what you install is fetched;
+  glibc, which nearly all packages share, is already in the image, and the page keeps
+  every download in Cache Storage, so a second visit asks `cache.nixos.org` for nothing.
+  Commands nixpkgs lacks fall back to `apk` through the guest network (a
+  [Wisp](https://github.com/MercuryWorkshop/wisp-protocol) relay; unkernel's only
+  accepts known origins, so set `vm.network` to your own `wss://…` relay for that).
 - The VM works on ordinary static hosts, including GitHub Pages. It needs no
   cross-origin isolation headers or service worker.
 - Changes are temporary by default. `persist: true` keeps the guest's file changes
@@ -139,7 +147,9 @@ dev/                     test harnesses and a static dev server
 - **Build the VM assets** (Node 24+): `npm ci --prefix dev/vm && node dev/vm/build.mjs`
   writes the ignored `vm-assets/` in about half a minute. It sets up the guest inside
   unkernel itself, so no Docker or cross compiler is needed. Add tools to the image
-  with `--packages "python3 nano"` (Alpine package names). With an `mkfs.erofs` that
+  with `--packages "python3 nano"` (Alpine package names). It also writes the nixpkgs
+  package index (`nix/`, from [nix-index-database](https://github.com/nix-community/nix-index-database))
+  and puts glibc into the image for `vm.nix`; `--no-nix` skips both. With an `mkfs.erofs` that
   has zstd (erofs-utils ≥ 1.8; `MKFS_EROFS=/path/to/mkfs.erofs`) the image is
   compressed, otherwise it is about twice as large (fine for offline use).
 - **Self-contained / offline site**: build the assets, then render with
