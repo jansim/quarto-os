@@ -8,7 +8,8 @@
 //   GET /info/NAME  the store path that provides command or attribute NAME,
 //                   then "PATH SIZE" for every path of its closure (download
 //                   bytes), dependencies first; 404 if NAME is unknown
-//   GET /tar/PATH   the store path as a tar archive (NarHash verified)
+//   GET /tar/PATH   the store path as a tar archive (FileHash verified),
+//                   streamed: unpacked only as fast as the guest reads it
 //
 // Downloads are immutable, so the page keeps them in the Cache API: a page
 // that is visited again asks cache.nixos.org for nothing it already has.
@@ -40,74 +41,99 @@ function parseNarinfo(text) {
   const f = {};
   for (const line of text.split('\n')) { const i = line.indexOf(': '); if (i > 0) f[line.slice(0, i)] = line.slice(i + 2); }
   return { url: f.URL, compression: f.Compression || 'none', size: +f.FileSize || +f.NarSize || 0,
-    narHash: f.NarHash, refs: (f.References || '').split(' ').filter(Boolean) };
+    fileHash: f.FileHash || f.NarHash, refs: (f.References || '').split(' ').filter(Boolean) };
 }
 
 // --- NAR → tar --------------------------------------------------------------
 
-/** Converts a NAR (the store path `name`) to a tar archive with `name` as its top entry. */
-export function narToTar(nar, name) {
-  let pos = 0;
-  const view = new DataView(nar.buffer, nar.byteOffset, nar.byteLength);
-  const bytes = () => {
-    const n = Number(view.getBigUint64(pos, true)), start = pos + 8;
-    pos = start + Math.ceil(n / 8) * 8;
-    return nar.subarray(start, start + n);
-  };
-  const str = () => dec.decode(bytes());
-  const expect = (s) => { const t = str(); if (t !== s) throw new Error(`bad NAR: expected "${s}", found "${t.slice(0, 40)}"`); };
-
-  const out = [];
-  let size = 0;
-  const push = (b) => { out.push(b); size += b.length; };
+// Parses a NAR (the store path `name`) and emits its tar archive to out(bytes),
+// with `name` as the top entry. It yields the bytes it needs: a number (read
+// that many) or { pipe: n } (pass the next n bytes, file contents, to out).
+function* narTar(name, out) {
+  const pad = (n) => (8 - (n % 8)) % 8;
+  const read = function* (n) { return n ? yield n : new Uint8Array(0); };
+  const u64 = function* () { const b = yield 8; return Number(new DataView(b.buffer, b.byteOffset, 8).getBigUint64(0, true)); };
+  const str = function* () { const n = yield* u64(); return dec.decode((yield* read(n + pad(n))).subarray(0, n)); };
+  const expect = function* (s) { const t = yield* str(); if (t !== s) throw new Error(`bad NAR: expected "${s}", found "${t.slice(0, 40)}"`); };
   const field = (h, off, len, v) => h.set(enc.encode(v).subarray(0, len), off);
   const octal = (h, off, len, n) => field(h, off, len, n.toString(8).padStart(len - 1, '0'));
+  const zeros = (n) => { if (n % 512) out(new Uint8Array(512 - (n % 512))); };
   const header = (path, type, mode, len, link = '') => {
     for (const [v, t] of [[path, 'L'], [link, 'K']]) // GNU long names (busybox tar reads them)
-      if (enc.encode(v).length > 99) { const d = enc.encode(v + '\0'); header('././@LongLink', t, 0, d.length); data(d); }
+      if (enc.encode(v).length > 99) { const d = enc.encode(v + '\0'); header('././@LongLink', t, 0, d.length); out(d); zeros(d.length); }
     const h = new Uint8Array(512);
     field(h, 0, 99, path); octal(h, 100, 8, mode); octal(h, 108, 8, 0); octal(h, 116, 8, 0);
     octal(h, 124, 12, len); octal(h, 136, 12, 1); h.fill(32, 148, 156); field(h, 156, 1, type);
     field(h, 157, 99, link); field(h, 257, 8, 'ustar  ');
     let sum = 0; for (const b of h) sum += b;
     octal(h, 148, 7, sum); h[154] = 0;
-    push(h);
+    out(h);
   };
-  const data = (d) => { push(d); if (d.length % 512) push(new Uint8Array(512 - (d.length % 512))); };
-
-  const node = (path) => {
-    expect('('); expect('type');
-    const type = str();
+  const node = function* (path) {
+    yield* expect('('); yield* expect('type');
+    const type = yield* str();
     if (type === 'regular') {
-      let tag = str(), exec = false;
-      if (tag === 'executable') { expect(''); exec = true; tag = str(); }
+      let tag = yield* str(), exec = false;
+      if (tag === 'executable') { yield* expect(''); exec = true; tag = yield* str(); }
       if (tag !== 'contents') throw new Error('bad NAR: no contents');
-      const d = bytes();
-      header(path, '0', exec ? 0o755 : 0o644, d.length); data(d);
-      expect(')');
+      const n = yield* u64();
+      header(path, '0', exec ? 0o755 : 0o644, n);
+      if (n) yield { pipe: n };
+      yield* read(pad(n)); zeros(n);
+      yield* expect(')');
     } else if (type === 'symlink') {
-      expect('target'); header(path, '2', 0o777, 0, str()); expect(')');
+      yield* expect('target'); header(path, '2', 0o777, 0, yield* str()); yield* expect(')');
     } else if (type === 'directory') {
       header(path + '/', '5', 0o755, 0);
-      for (let tag = str(); tag !== ')'; tag = str()) {
+      for (let tag = yield* str(); tag !== ')'; tag = yield* str()) {
         if (tag !== 'entry') throw new Error('bad NAR: expected an entry');
-        expect('('); expect('name'); const n = str(); expect('node'); node(`${path}/${n}`); expect(')');
+        yield* expect('('); yield* expect('name'); const n = yield* str(); yield* expect('node'); yield* node(`${path}/${n}`); yield* expect(')');
       }
     } else throw new Error(`bad NAR: node type "${type}"`);
   };
-  expect('nix-archive-1');
-  node(name);
-  push(new Uint8Array(1024));
-  const tar = new Uint8Array(size);
-  let o = 0; for (const b of out) { tar.set(b, o); o += b.length; }
-  return tar;
+  yield* expect('nix-archive-1');
+  yield* node(name);
+  out(new Uint8Array(1024));
+}
+
+/** Feeds NAR bytes in chunks of any size to narTar(): { push(chunk), end() }. */
+function narTarParser(name, out) {
+  const gen = narTar(name, out), q = [];
+  let want = gen.next().value, have = 0;
+  const take = (n) => { // the next n queued bytes, copied only when they span chunks
+    const first = q[0];
+    if (first.length >= n) { q[0] = first.subarray(n); if (!q[0].length) q.shift(); have -= n; return first.subarray(0, n); }
+    const b = new Uint8Array(n);
+    for (let o = 0; o < n;) { const k = Math.min(q[0].length, n - o); b.set(q[0].subarray(0, k), o); o += k; q[0] = q[0].subarray(k); if (!q[0].length) q.shift(); }
+    have -= n;
+    return b;
+  };
+  return {
+    push(chunk) {
+      if (chunk.length) { q.push(chunk); have += chunk.length; }
+      while (want !== undefined) {
+        if (typeof want === 'number') {
+          if (have < want) return;
+          want = gen.next(take(want)).value;
+        } else {
+          if (!have) return;
+          const k = Math.min(want.pipe, q[0].length);
+          out(take(k));
+          if (!(want.pipe -= k)) want = gen.next().value;
+        }
+      }
+      if (have) throw new Error('bad NAR: data after the end');
+    },
+    end() { if (want !== undefined) throw new Error('bad NAR: truncated'); },
+  };
 }
 
 // --- the store --------------------------------------------------------------
 
 /**
  * Store paths from a binary cache. opts: { cacheUrl, have: paths not to
- * fetch (the image's own), get(url) → Response, zstd(Uint8Array) → Uint8Array }.
+ * fetch (the image's own), get(url) → Response, zstd(ondata) → (a promise of) a
+ * streaming decoder { push(chunk, final) }, such as fzstd's Decompress }.
  */
 export class NixStore {
   constructor({ cacheUrl = CACHE_URL, have = [], get = (u) => fetch(u), zstd } = {}) {
@@ -139,17 +165,34 @@ export class NixStore {
     return out;
   }
 
-  /** The store path as a tar archive, checked against its NarHash. */
+  /**
+   * The store path as a tar archive: a ReadableStream. The download is checked
+   * against its FileHash first; it is then decompressed and converted in 64 KiB
+   * steps as the stream is read, so a large package is never held unpacked.
+   */
   async tar(path) {
     const i = await this.info(path);
-    let nar = new Uint8Array(await (await this._fetch(i.url)).arrayBuffer());
-    if (i.compression === 'zstd') {
-      if (!this.zstd) throw new Error('no zstd decoder');
-      nar = await this.zstd(nar);
-    } else if (i.compression !== 'none') throw new Error(`${path}: unsupported compression ${i.compression}`);
-    const hash = 'sha256:' + nixBase32(new Uint8Array(await crypto.subtle.digest('SHA-256', nar)));
-    if (hash !== i.narHash) throw new Error(`${path}: NarHash mismatch`);
-    return narToTar(nar, path);
+    const file = new Uint8Array(await (await this._fetch(i.url)).arrayBuffer());
+    const hash = 'sha256:' + nixBase32(new Uint8Array(await crypto.subtle.digest('SHA-256', file)));
+    if (hash !== i.fileHash) throw new Error(`${path}: FileHash mismatch`);
+    let ctl, parser, sent = 0;
+    const nar = (chunk) => parser.push(chunk);
+    const decoder = i.compression === 'none' ? { push: nar }
+      : i.compression === 'zstd' && this.zstd ? await this.zstd(nar)
+        : null;
+    if (!decoder) throw new Error(`${path}: unsupported compression ${i.compression}`);
+    let pos = 0;
+    return new ReadableStream({
+      start(c) { ctl = c; parser = narTarParser(path, (b) => { sent++; ctl.enqueue(b); }); },
+      pull() { // feed until something comes out: a pull that enqueues nothing is not repeated
+        for (const before = sent; sent === before;) {
+          if (pos >= file.length) { parser.end(); ctl.close(); return; }
+          const end = Math.min(pos + 65536, file.length);
+          decoder.push(file.subarray(pos, end), end === file.length);
+          pos = end;
+        }
+      },
+    }, { highWaterMark: 0 });
   }
 
   async _fetch(rel) {
@@ -198,7 +241,7 @@ export function nixHandler({ manifest, assets, cache = true }) {
   const store = new NixStore({
     cacheUrl: manifest.cache, have: manifest.base,
     get: cache ? cachedGet('quarto-os-nix') : undefined,
-    zstd: async (b) => (await (zstd ??= import(new URL('nix/fzstd.mjs', assets).href))).decompress(b),
+    zstd: async (ondata) => new (await (zstd ??= import(new URL('nix/fzstd.mjs', assets).href))).Decompress(ondata),
   });
   const text = (status, body) => new Response(body, { status, headers: { 'content-type': 'text/plain' } });
 

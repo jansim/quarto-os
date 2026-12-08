@@ -10,7 +10,8 @@
 import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { Readable } from 'node:stream';
-import { createZstdDecompress, zstdDecompressSync } from 'node:zlib';
+import { createZstdDecompress } from 'node:zlib';
+import { Decompress } from 'fzstd';
 import path from 'node:path';
 import { NixStore, shardOf } from '../../_extensions/quarto-os/vm/nix.js';
 
@@ -81,13 +82,13 @@ export async function buildNix(out) {
   console.log(`nix index: ${packages} packages, ${best.size} names, ${(json.join('').length / 1048576).toFixed(1)} MiB in ${SHARDS} shards: ${((performance.now() - t) / 1000).toFixed(1)} s`);
 
   t = performance.now();
-  const store = new NixStore({ zstd: (b) => zstdDecompressSync(b) });
+  const store = new NixStore({ zstd: (ondata) => new Decompress(ondata) });
   const lookup = (key) => { const p = best.get(key)?.[1]; if (!p) throw new Error(`nix base: no ${key} in the index`); return p; };
   const roots = new Set();
   for (const key of BASE_PROBES) for (const r of (await store.info(lookup(key))).refs) if (BASE_NAME.test(r.slice(33))) roots.add(r);
   const paths = (await store.closure([...roots])).map((p) => p.path);
   const tars = [];
-  for (const p of paths) tars.push((await store.tar(p)).subarray(0, -1024)); // drop each end marker
+  for (const p of paths) tars.push((await new Response(await store.tar(p)).bytes()).subarray(0, -1024)); // drop each end marker
   const base = Buffer.concat([...tars, Buffer.alloc(1024)]);
   console.log(`nix base: ${paths.map((p) => p.slice(33)).join(', ')} (${(base.length / 1048576).toFixed(1)} MiB): ${((performance.now() - t) / 1000).toFixed(1)} s`);
   return { manifest: { index: `nix/${id}/`, shards: SHARDS, base: paths, cache: 'https://cache.nixos.org' }, base, paths };
