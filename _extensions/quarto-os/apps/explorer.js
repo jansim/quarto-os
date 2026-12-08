@@ -3,20 +3,10 @@
 import {
   h, ICONS, iconEl, loadAppCSS, mountRoot, isDark, listen, errMsg, expandHome, tildify, join, dirname,
   basename, extname, isInside, uniqueName, fmtDate, fmtSize, kindOf, mtimeMs, IMAGE_EXT, looksBinary,
-  showMenu, dialog, copyText, openApp, onResize, watchManager, isMac,
+  showMenu, dialog, copyText, openApp, onResize, watchManager, isMac, FOLDER, docIcon,
 } from './common.js';
 
-// ------------------------------------------------------------------ icons (Finder-ish, flat)
-const FOLDER = '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M5 15.5A4.5 4.5 0 0 1 9.5 11h13.2c1.2 0 2.3.5 3.2 1.3l3.3 3.2h25.3a4.5 4.5 0 0 1 4.5 4.5v28.5a4.5 4.5 0 0 1-4.5 4.5h-45A4.5 4.5 0 0 1 5 48.5z" fill="#3e9bec"/><path d="M5 23.5A4.5 4.5 0 0 1 9.5 19h45a4.5 4.5 0 0 1 4.5 4.5v25a4.5 4.5 0 0 1-4.5 4.5h-45A4.5 4.5 0 0 1 5 48.5z" fill="#74bdf7"/><path d="M5 23.5A4.5 4.5 0 0 1 9.5 19h45a4.5 4.5 0 0 1 4.5 4.5v.8H5z" fill="#a9d7fc"/></svg>';
-function docIcon(name, big) {
-  const ext = extname(name);
-  const isImg = !!IMAGE_EXT[ext];
-  const label = big && ext && ext.length <= 4 && !isImg ? `<text x="32" y="50.5" text-anchor="middle" font-size="8.5" font-weight="700" fill="#8e8e93" font-family="-apple-system,BlinkMacSystemFont,Helvetica,Arial,sans-serif" letter-spacing=".3">${ext.toUpperCase()}</text>` : '';
-  const lines = isImg
-    ? '<rect x="19" y="24" width="26" height="19" rx="2" fill="#dbeeff"/><circle cx="26" cy="30" r="3" fill="#f7c948"/><path d="m19 43 9-9 6 6 4-3 7 6z" fill="#57b35f"/>'
-    : `<g stroke="#d4d4d8" stroke-width="2" stroke-linecap="round"><path d="M20 24h18M20 29h24M20 34h21${label ? '' : 'M20 39h24M20 44h16'}"/></g>`;
-  return `<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M15.5 5.5h23l13 13v38a3 3 0 0 1-3 3h-33a3 3 0 0 1-3-3v-48a3 3 0 0 1 3-3z" fill="#fff" stroke="#c4c4c9" stroke-width="1.2"/><path d="M38.5 5.5v10a3 3 0 0 0 3 3h10" fill="#ebebee" stroke="#c4c4c9" stroke-width="1.2" stroke-linejoin="round"/>${lines}${label}</svg>`;
-}
+// ------------------------------------------------------------------ icons
 const LINK_BADGE = '<svg class="qx-badge" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="1" width="14" height="14" rx="3" fill="#fff" stroke="#bbb"/><path d="M5 11 11 5M6.5 5H11v4.5" fill="none" stroke="#333" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const entryIcon = (e, big) => (e.type === 'dir' ? FOLDER : docIcon(e.name, big)) + (e.type === 'link' ? LINK_BADGE : '');
 
