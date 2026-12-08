@@ -82,6 +82,9 @@ class VM {
       cacheId: String(pick('cacheId', 'cache-id', 'quarto-os')),
       setup: String(pick('setup', 'setup', '') || ''),
       network: network === false || network === 'false' ? false : network,
+      nix: !/^(false|0)$/.test(String(pick('nix', 'nix', true))),
+      nixCache: !/^(false|0)$/.test(String(pick('nixCache', 'nix-cache', true))),
+      packages: [].concat(pick('packages', 'packages', [])).join(' ').split(/[\s,]+/).filter(Boolean),
     };
     if (!Number.isInteger(this.config.memory) || this.config.memory < 128 || this.config.memory > 2048)
       throw new Error('VM memory must be an integer between 128 and 2048 MiB');
@@ -147,13 +150,22 @@ class VM {
     const kernel = get(asset('unkernel/unkernel.wasm.gz')).then((r) => new Response(
       r.body.pipeThrough(new DecompressionStream('gzip')), { headers: { 'content-type': 'application/wasm' } }));
     kernel.catch(() => {});
-    const [uk, manifest] = await Promise.all([
+    const [uk, manifest, nixjs] = await Promise.all([
       import(asset('unkernel/web.mjs')),
       get(asset('manifest.json'), { cache: 'no-cache' }).then((r) => r.json()),
+      this.config.nix ? import('./nix.js') : null,
     ]);
     const support = await uk.checkSupport();
     if (!support.ok) throw new Error(`This browser cannot run the Linux VM (${support.problems.join('; ')}); use Chrome or Edge 137+, Firefox 153+ or Safari 27+`);
     const { network, persist, cacheId } = this.config;
+    // Guest internet (a Wisp relay), and http://nix.qos/ for packages from nixpkgs (see nix.js).
+    const nix = nixjs && manifest.nix;
+    let net = network ? uk.wispBackend(network === true ? uk.DEFAULT_WISP_SERVERS : network) : undefined;
+    if (nix) {
+      let handler;
+      net = uk.fetchRoutes(net, { [nixjs.HOST]: (req) =>
+        (handler ??= nixjs.nixHandler({ manifest: nix, assets: this._assets, cache: this.config.nixCache }))(req) });
+    }
     let disks;
     if (persist) { // the first tab keeps changes, others get a temporary copy
       const owner = await new Promise((resolve) => navigator.locks.request(`quarto-os:${cacheId}`, { ifAvailable: true },
@@ -162,16 +174,39 @@ class VM {
     }
     this._setStatus('Booting Linux…');
     this._k = await uk.createKernel({
-      kernel: await kernel, distro: asset(manifest.image), memoryMiB: this.config.memory, disks,
-      net: network && { kind: 'net', backend: { kind: 'wisp', servers: network === true ? uk.DEFAULT_WISP_SERVERS : network } },
+      kernel: await kernel, distro: asset(manifest.image), memoryMiB: this.config.memory, disks, net,
       log: (m) => console.debug('[quarto-os vm]', m),
     });
     this._k.exited.then((e) => { if (this.isReady) this._setStatus(`Linux stopped (${e.reason || e.kind || 'exit'})`); });
-    await this._k.exec('/bin/true');
+    await this._k.exec('/bin/true'); // waits for the guest
+    // nixpkg and its bash hook, off the boot path: terminals and vm.packages wait for them.
+    this._nixpkg = nix && this._k.exec('/bin/sh', ['-c', nixjs.guestSetup({ apk: !!network })], { user: 'root' })
+      .then((r) => { if (r.exitCode) console.warn('[quarto-os vm] nixpkg setup failed:', r.stderr); }, () => {});
     // Fetch git's files in the background, so the first git command is quick.
     this._k.exec('/bin/sh', ['-c', 'cd /tmp && git init -q .qos-warm && git -C .qos-warm status; rm -rf .qos-warm']).catch(() => {});
+    await this._installPackages(nix);
     await this._runSetup();
     if (persist) addEventListener('pagehide', () => this.save());
+  }
+
+  async _installPackages(nix) {
+    const pkgs = this.config.packages;
+    if (!pkgs.length) return;
+    if (!nix) { console.warn('[quarto-os vm] vm.packages needs vm.nix and VM assets with a package index'); return; }
+    await this._nixpkg;
+    this._setStatus(`Installing ${pkgs.join(', ')}…`);
+    const r = await this._exec(['nixpkg', ...pkgs].map(shellQuote).join(' '), { onOutput: this._lines('[quarto-os nixpkg]') });
+    if (r.code) console.warn(`[quarto-os vm] nixpkg ${pkgs.join(' ')} failed (exit ${r.code})`);
+  }
+
+  // onOutput for _exec: each complete line goes to the console and the status channel.
+  _lines(tag) {
+    let partial = '';
+    return (text) => {
+      const lines = (partial + text).split(/\r?\n/);
+      partial = lines.pop();
+      for (const l of lines) { console.log(tag, l); this._setStatus(l); }
+    };
   }
 
   async _runSetup() {
@@ -180,13 +215,7 @@ class VM {
     const marker = `${HOME}/.cache/quarto-os/setup-${hash(script)}`;
     if (await this._stat(marker)) return; // persisted VM: already done
     this._setStatus('Running setup script…');
-    let partial = '';
-    const onOutput = (text) => {
-      const lines = (partial + text).split(/\r?\n/);
-      partial = lines.pop();
-      for (const l of lines) { console.log('[quarto-os setup]', l); this._setStatus(l); }
-    };
-    const r = await this._exec(script, { cwd: HOME, onOutput, shell: '/bin/bash' });
+    const r = await this._exec(script, { cwd: HOME, onOutput: this._lines('[quarto-os setup]'), shell: '/bin/bash' });
     if (r.code === 0) await this._exec(`mkdir -p ~/.cache/quarto-os && date > ${marker}`);
     else { console.warn(`[quarto-os vm] setup script failed (exit ${r.code})`); this._setStatus(`Setup script failed (exit ${r.code})`); }
   }
@@ -242,6 +271,7 @@ class VM {
     const opts = { cols: Math.max(1, cols | 0) || 80, rows: Math.max(1, rows | 0) || 24, cwd: dir, env, term: 'xterm-256color' };
     const args = cmd ? ['-lc', cmd] : ['-l'];
     if (dir !== HOME && !(await this._stat(dir))) opts.cwd = HOME; // a missing cwd falls back to ~
+    await this._nixpkg; // the bash hook for missing commands
     return new Session(this, await this._k.spawn('/bin/bash', args, opts));
   }
 

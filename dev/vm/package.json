@@ -4,6 +4,7 @@
   "type": "module",
   "engines": { "node": ">=24" },
   "dependencies": {
+    "fzstd": "0.1.1",
     "monaco-editor": "0.52.2",
     "playwright": "1.62.0",
     "unkernel": "0.2.0-261124-c08e977"

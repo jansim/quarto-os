@@ -363,7 +363,10 @@ quarto-os:
     asset-base: https://jansim.github.io/quarto-os/vm-assets/
     memory: 512           # guest RAM in MiB
     boot-timeout: 120000  # milliseconds
-    network: true         # guest internet for on-demand installs (true | false | wss:// relay)
+    packages: [jq, tree]  # nixpkgs packages to install at boot
+    nix: true             # offer missing commands from nixpkgs
+    nix-cache: true       # keep nixpkgs downloads in Cache Storage
+    network: true         # guest internet for apk installs (true | false | wss:// relay)
     persist: false        # keep file changes across reloads (IndexedDB)
     cache-id: quarto-os   # IndexedDB cache name
     autoboot: false       # boot on page load instead of on the first VM window
@@ -377,7 +380,10 @@ quarto-os:
 | `vm.asset-base` | Project-hosted VM assets | Base URL of the files `dev/vm/build.mjs` writes: unkernel runtime, guest image, Monaco and manifest. Relative paths resolve from the Quarto project root; host them with your site for an offline, self-contained build |
 | `vm.memory` | `512` | Guest RAM in MiB (128–2048) |
 | `vm.boot-timeout` | `120000` | Maximum boot time in milliseconds |
-| `vm.network` | `true` | Guest internet through a [Wisp](https://github.com/MercuryWorkshop/wisp-protocol) relay, used to install missing commands: `true` (unkernel's relay, known origins only), `false`, or your relay's `wss://` URL |
+| `vm.packages` | — | Packages from [nixpkgs](https://search.nixos.org/packages) to install at boot, by command (`rg`) or attribute (`ripgrep`) name: a list or a space-separated string. Boot waits for them, so prefer few and small ones, or bake them into the image (see below) |
+| `vm.nix` | `true` | Offer a missing command from nixpkgs in terminals and provide `nixpkg NAME` (see [Tools on demand](#how-it-works)) |
+| `vm.nix-cache` | `true` | Keep nixpkgs downloads in the browser's Cache Storage, so revisits and reloads download nothing again |
+| `vm.network` | `true` | Guest internet through a [Wisp](https://github.com/MercuryWorkshop/wisp-protocol) relay, used by `apk` for commands that nixpkgs lacks: `true` (unkernel's relay, known origins only), `false`, or your relay's `wss://` URL |
 | `vm.persist` | `false` | Keep the guest's file changes (home, installed packages) in IndexedDB. They are written about every second; `await vm.save()` flushes at once |
 | `vm.cache-id` | `quarto-os` | Cache name; use separate ids for unrelated lessons |
 | `vm.autoboot` | `false` | Boot the VM as soon as the page loads |
@@ -412,10 +418,27 @@ is its own Linux pty with job control; the explorer and editor read and write fi
 through small guest commands, run as `user` (uid 1000).
 
 **Tools on demand.** The guest image holds `bash` and `git` (this site's also has
-`python3`). Type a command it lacks, such as `htop` or `nano`, and the terminal installs
-it with `apk`, as on [unkernel.dev](https://unkernel.dev). Installing needs the guest
-network (`vm.network`); a lesson that must work offline can bake its tools into the
-image with `node dev/vm/build.mjs --packages "…"`.
+`python3`). Type a command it lacks, such as `jq`, `htop` or `rg`, and the terminal
+offers it from [nixpkgs](https://search.nixos.org/packages):
+
+```
+~ ⇒ jq --version
+jq: not installed; nixpkgs has jq-1.8.2-bin (345 kB to download). Install it? [Y/n]
+```
+
+`nixpkg NAME` installs a package by hand, and `vm.packages` installs some at boot. The
+page itself downloads the packages from `cache.nixos.org`, so this needs no network
+relay and works on any static host. It is gentle on that public cache: the package
+index is part of the VM assets, glibc and the other libraries nearly every package
+shares are already in the image, only what a reader installs is downloaded, and the
+page keeps every download in Cache Storage (`vm.nix-cache`), so a reload or revisit
+downloads nothing again. Commands that nixpkgs lacks fall back to `apk`, which needs
+the guest network (`vm.network`).
+
+Installing at boot delays the VM. If you build your own VM assets (`vm.asset-base`),
+you can instead bake tools into the image with
+`node dev/vm/build.mjs --packages "…"` (Alpine package names): the image is read on
+demand, so baked tools cost nothing until they run, and they work offline.
 
 **Persistence.** Changes vanish on reload unless `vm.persist` is enabled. The guest's
 file changes then go to IndexedDB about every second; running processes start fresh.
@@ -447,8 +470,10 @@ a service worker. Host the VM assets with your site and it works offline.
 
 - **Browsers.** The VM needs JSPI: Chrome/Edge 137+, Firefox 153+ or Safari 27+. Older
   browsers show an error in the VM windows.
-- **Installing tools needs the network.** The default Wisp relay only accepts known
-  origins; set `vm.network` to your own relay, or bake the tools into the image.
+- **Installing tools needs the internet.** nixpkgs packages come from
+  `cache.nixos.org`. Only packages with commands are offered (unfree ones are not in
+  the cache); libraries such as Python's `numpy` are not. For a lesson that must work
+  offline, or needs libraries, bake its tools into the image.
 - **Downloads.** About 5 MB of runtime plus the parts of the guest image that programs
   read. Uncached parts of the image need the asset host after boot.
 - **Saving before navigation.** File changes are written about every second and on

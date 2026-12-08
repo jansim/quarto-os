@@ -39,7 +39,7 @@ jobs:
       - name: Install VM build and test tools
         run: npm ci --prefix dev/vm
 
-      # Rebuild weekly to pick up Alpine package updates. No restore prefix: the
+      # Rebuild weekly to pick up Alpine package and nixpkgs index updates. No restore prefix: the
       # published assets must match the build inputs.
       - name: Select VM cache generation
         id: vm-generation
@@ -50,7 +50,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: vm-assets
-          key: vm-assets-v3-python3-${{ steps.vm-generation.outputs.week }}-${{ hashFiles('dev/vm/build.mjs', 'dev/vm/package-lock.json') }}
+          key: vm-assets-v4-python3-${{ steps.vm-generation.outputs.week }}-${{ hashFiles('dev/vm/build.mjs', 'dev/vm/nix-assets.mjs', '_extensions/quarto-os/vm/nix.js', 'dev/vm/package-lock.json') }}
 
       # The guest kernel reads zstd erofs; Ubuntu's erofs-utils has no zstd.
       - name: Build mkfs.erofs with zstd
@@ -65,7 +65,7 @@ jobs:
           echo "MKFS_EROFS=$PWD/mkfs/mkfs.erofs" >> "$GITHUB_ENV"
 
       # The examples teach Python, so the published guest also has python3
-      # (read on demand: no extra download at boot). Other tools install on first use.
+      # (read on demand: no extra download at boot). Other tools install from nixpkgs on first use.
       - name: Build VM assets (unkernel runtime, guest image, Monaco)
         if: steps.vm-assets.outputs.cache-hit != 'true'
         run: node dev/vm/build.mjs --packages python3
@@ -84,7 +84,7 @@ jobs:
           server_pid=$!
           trap 'kill "$server_pid"' EXIT
           node dev/window-layout.mjs --port 8203
-          node dev/vm-test.mjs --port 8203
+          node dev/vm-test.mjs --port 8203 --nix
           node dev/apps-e2e.mjs --port 8203 --real
 
       - name: Render site

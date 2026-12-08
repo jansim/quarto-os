@@ -1,7 +1,8 @@
 // Tests vm/vm.js on the real unkernel guest in headless Chromium.
 //
 //   node dev/vm/build.mjs && node dev/server.mjs . 8203 nocoi &
-//   node dev/vm-test.mjs [--port 8203] [--network]   (--network: on-demand apk install via Wisp)
+//   node dev/vm-test.mjs [--port 8203] [--network] [--nix]
+//   (--network: on-demand apk install via Wisp; --nix: packages from cache.nixos.org)
 //
 // Exit code 0 when every test passed.
 import { chromium } from './playwright.mjs';
@@ -172,10 +173,51 @@ await test('persist: files and setup survive a reload, reset clears them', async
 if (process.argv.includes('--network')) {
   await test('network: a missing command is installed on first use', async () => {
     await page.close();
-    await open('network=1');
+    await open('network=1&nix=0'); // nixpkgs would answer first
     return inVM(async (vm, { term }) => {
       const s = await term({}); s.write('jq --version\r'); await s.until(/jq-\d/, 60000); s.close();
     });
+  });
+}
+
+if (process.argv.includes('--nix')) {
+  await test('nix: a missing command is offered, installed and run', async () => {
+    await page.close();
+    await open();
+    return inVM(async (vm, { assert, term }) => {
+      const s = await term({});
+      s.write('nosuchcommand\r'); await s.until(/nosuchcommand: command not found/, 30000);
+      s.write('jq --version\r'); await s.until(/jq: not installed; nixpkgs has jq-[\d.]+-bin \([\d.]+ kB to download\)\. Install it\? \[Y\/n\] $/, 30000);
+      s.write('n\r'); s.write('echo declined-$?\r'); await s.until(/declined-127/);
+      assert(!(await vm.stat('/usr/local/bin/jq')), 'declined, but installed');
+      const t = performance.now();
+      s.write('jq --version\r'); await s.until(/Install it\? \[Y\/n\] $/, 30000); s.write('\r');
+      await s.until(/\r\njq-1\.\d/, 120000);
+      const installMs = Math.round(performance.now() - t);
+      s.write(`echo '{"a":[1,2]}' | jq -Mc '.a|add'\r`); await s.until(/\r3\r\n/);
+      s.close();
+      return { installMs };
+    });
+  });
+
+  await test('nix: vm.packages installs at boot; a second visit reads the Cache API only', async () => {
+    const remote = [];
+    context.on('request', (r) => { if (r.url().startsWith('https://cache.nixos.org/')) remote.push(r.url()); });
+    const visit = async () => {
+      await page.close();
+      remote.length = 0;
+      const ms = await open('packages=tree,rg');
+      await inVM(async (vm, { assert }) => {
+        const r = await vm.exec('tree -L 1 /etc/apk | tail -n 1; rg --version');
+        assert(r.code === 0 && /\d+ directories, \d+ files/.test(r.output) && /ripgrep \d/.test(r.output), r.output);
+      });
+      return Math.round(ms);
+    };
+    const firstMs = await visit(), firstRequests = remote.length;
+    const cached = await page.evaluate(async () => (await (await caches.open('quarto-os-nix')).keys()).length);
+    const secondMs = await visit();
+    if (remote.length) throw new Error(`second visit fetched ${remote.join(' ')}`);
+    return { firstMs, firstRequests, cachedResponses: cached, secondMs };
   });
 }
 
