@@ -475,6 +475,17 @@ function mountContent(win, opts) {
   return {};
 }
 
+// Sites that refuse to be shown in an iframe (X-Frame-Options / CSP frame-ancestors).
+// A blocked frame can't be detected from the page, so known ones get a notice instead.
+// Google's embed and publish-to-web URLs (Maps, Docs, Calendar) do allow embedding.
+const NOEMBED = /(^|\.)(github\.com|google\.[a-z]+(\.[a-z]+)?)$/i;
+function embedBlocked(u) {
+  try {
+    const url = new URL(u, location.href);
+    return NOEMBED.test(url.hostname) && !/\/embed\b|\/pub(html)?\b|[?&]output=embed\b/.test(url.pathname + url.search);
+  } catch (e) { return false; }
+}
+
 // `controls=false` hides the toolbar (back, forward, reload, address, open in new tab).
 // Back/forward walk the addresses this window navigated to, plus same-origin
 // in-page navigations seen on load (cross-origin ones can't be observed).
@@ -491,8 +502,10 @@ function mountBrowser(win, opts) {
   const [back, fwd, reload] = bar.querySelectorAll('button');
   frame.setAttribute('credentialless', ''); // lets cross-origin pages load on cross-origin isolated pages (Chromium)
   frame.setAttribute('allow', 'fullscreen; clipboard-write');
+  const notice = h('div', 'qos-noembed');
+  notice.hidden = true;
   if (controls) b.append(bar); else b.classList.add('qos-nocontrols');
-  b.append(frame);
+  b.append(frame, notice);
   const hist = [];
   let idx = -1;
   const show = u => {
@@ -503,6 +516,17 @@ function mountBrowser(win, opts) {
     if (!opts.title) { try { win.setTitle(new URL(u, location.href).host || 'Browser'); } catch (e) { win.setTitle(u); } }
   };
   const load = u => {
+    const blocked = embedBlocked(u);
+    frame.hidden = blocked;
+    notice.hidden = !blocked;
+    if (blocked) {
+      const host = new URL(u, location.href).hostname.replace(/^www\./, '');
+      notice.innerHTML = '<p><b>' + esc(host) + '</b> can’t be shown here: the site doesn’t allow being embedded in other pages.</p>';
+      const a = h('a', '', 'Open in new tab ↗');
+      a.href = u; a.target = '_blank'; a.rel = 'noopener';
+      notice.append(a);
+      return;
+    }
     // replace() keeps these navigations out of the host page's history
     try { if (frame.contentWindow && frame.src) { frame.contentWindow.location.replace(new URL(u, location.href).href); return; } } catch (e) { /* fall back to src */ }
     frame.src = u;
@@ -537,9 +561,9 @@ function mountBrowser(win, opts) {
   bar.addEventListener('submit', e => { e.preventDefault(); go(input.value); });
   back.onclick = () => step(-1);
   fwd.onclick = () => step(1);
-  reload.onclick = () => { const s = hist[idx] || frame.src; frame.src = 'about:blank'; setTimeout(() => { frame.src = s; }, 30); };
+  reload.onclick = () => { if (!notice.hidden) return; const s = hist[idx] || frame.src; frame.src = 'about:blank'; setTimeout(() => { frame.src = s; }, 30); };
   go(opts.url);
-  return { navigate: go, back: () => step(-1), forward: () => step(1), focus() { if (controls) input.focus(); else frame.focus(); } };
+  return { navigate: go, back: () => step(-1), forward: () => step(1), focus() { if (controls) input.focus(); else (notice.hidden ? frame : notice.querySelector('a')).focus(); } };
 }
 
 // == desktop
