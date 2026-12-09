@@ -393,11 +393,22 @@ Any window attribute can be given, plus these:
 | Attribute | Meaning |
 |----------|------------------------------------------|
 | `app` | The app to open. When it is missing it follows from what is given: `file` → `vscode`, a link target or `url` → `browser`, `path` → `explorer`, otherwise `terminal` |
-| `file` | A file of the VM to open in the editor: `~/…` or absolute (else relative to `folder`, or to `~`). Its folder becomes the workspace, unless `folder` says otherwise. The icon shows the file type (`.py`, `.R`, `.qmd`, `.csv`, …) |
+| `file` | A file of the VM to open in the editor: `~/…` or absolute (else relative to `folder`, or to `~`). Its folder becomes the workspace, unless `folder` says otherwise |
 | `window` | The id of a window to reuse. If it is open, a browser window goes to the link, the editor opens `file`, the file explorer goes to `path`, and a terminal or console runs `run`. If it isn't (or was closed), a new window opens with that id |
 | `target` | The desktop to open the window on (see below) |
-| `icon` | Icon to show: an app (`terminal`, `vscode`, `explorer`, `browser`, `r`, `python`, `plot`, `content`), one of `book`, `slides`, `git`, `desktop`, `folder`, or the path of an image |
+| `icon` | Override the icon: an app name (`terminal`, `vscode`, `explorer`, `browser`, `r`, `python`, `plot`, `content`) or the path of an image. By default the icon says what opens: a `file` shows a document badged with its type (`.py`, `.R`, `.qmd`, `.csv`, …), a link a web page, a `path` a folder, anything else the app's icon |
 | `external` | `true` → an ordinary link that opens in a new tab (for sites that refuse to be framed, such as GitHub) |
+
+A div with the class `.os-folder` groups shortcuts into a folder: it shows as a folder
+icon, and a click opens a window that lists them (attributes: `title`, and `width`,
+`height`, `x`, `y`, `theme` for that window):
+
+```markdown
+::: {.os-folder title="Examples"}
+[Terminals](examples/terminal.qmd){.os-shortcut window="docs"}
+[Git lesson](examples/git-lesson.qmd){.os-shortcut window="docs"}
+:::
+```
 
 With a link (`[label](url){.os-shortcut}`), the URL is the page the browser window
 shows. Quarto resolves `.qmd` targets as usual, and the link still works in formats
@@ -408,7 +419,8 @@ desktop → on that desktop; inside a reveal.js slide → floating on that slide
 into the page's desktop if there is exactly one; otherwise floating over the page.
 
 The [home page](../index.qmd){target="_top"} of this site is a desktop built this way:
-its icons are shortcuts to these pages and to an R and a Python script in its VM.
+its icons are shortcuts to these pages, to an R and a Python script and a folder in its
+VM, and to the R and Python consoles.
 
 ### Run snippets
 

@@ -238,6 +238,9 @@
 .qos-shortcuts { position: absolute; top: 10px; bottom: calc(var(--qos-dock-space) + 2px); left: 6px; z-index: 1; display: flex; flex-flow: column wrap; align-content: flex-start; pointer-events: none; }
 .qos-shortcuts.qos-sc-right { right: 6px; left: auto; flex-wrap: wrap-reverse; }
 .qos-nodock .qos-shortcuts { bottom: 8px; }
+.qos-body.qos-folder-body { padding: 10px 8px; }
+.qos-folder-items { display: flex; flex-wrap: wrap; align-content: flex-start; }
+.qos-folder-items > .qos-shortcut { margin: 0 2px 4px; color: var(--qos-fg); }
 .qos-shortcuts > .qos-shortcut { margin: 0 0 2px; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.65); pointer-events: auto; }
 
 code.qos-run { position: relative; padding-left: 1.45em !important; border-radius: 4px; cursor: pointer; transition: background-color .15s, box-shadow .15s; }

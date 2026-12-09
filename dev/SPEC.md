@@ -109,7 +109,7 @@ Nested `.os-window`s become floating windows inside the desktop.
 [New terminal]{.os-launch app="terminal" target="desk" cwd="~/repo"}
 [fit.R]{.os-link file="~/repo/fit.R"}
 [fit.R]{.os-shortcut file="~/repo/fit.R" window="editor"}
-[Docs](docs/index.qmd){.os-shortcut window="web" icon="book"}
+[Docs](docs/index.qmd){.os-shortcut window="web"}
 `git status`{.os-run target="t1"}
 ```
 
@@ -117,10 +117,14 @@ Nested `.os-window`s become floating windows inside the desktop.
   open an app with window attributes, plus `file` (VM file for the editor: sets
   `folder` = its directory, `open` = the file), `window` (id of a window to reuse:
   browser → `navigate(url)`, vscode → `openFile`, explorer → `navigate(path)`,
-  terminal/console → `run`; else open a new window with that id), `icon` (app name,
-  `book|slides|git|desktop|folder`, or image URL), `external=true` (plain link, new tab).
+  terminal/console → `run`; else open a new window with that id), `icon` (app name or
+  image URL; default: file-type document for `file`, web page for a URL, folder for
+  `path`, else the app icon), `external=true` (plain link, new tab).
   `app` defaults: `file` → vscode, link href / `url` → browser, `path` → explorer,
   else terminal. On a Link the href is the URL (Ctrl/⌘-click keeps browser behaviour).
+  `::: {.os-folder title=…}` (→ `<div class="qos-folder" data-qos-opts>`) becomes a
+  folder shortcut (`button.qos-shortcut.qos-folder-sc`); its shortcuts move into a
+  `.qos-folder-items` list shown in a content window on click (one window per folder).
   Shortcuts inside a `.os-desktop` are moved into a `.qos-shortcuts` icon column;
   new desktop windows then cascade from right of that column.
 

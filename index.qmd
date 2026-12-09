@@ -45,7 +45,7 @@ quarto-os:
 
 <!--
   This page is one Quarto OS desktop that fills the browser window. The icons on it are
-  shortcuts: links with the class `.os-shortcut`. A link to a page opens in the browser
+  shortcuts: links with the class `.os-shortcut` (the examples in an `.os-folder`). A link to a page opens in the browser
   window `#docs` (`window="docs"`); a shortcut with `file=` opens that file of the VM
   in the editor. See docs/index.qmd#shortcuts.
 -->
@@ -59,16 +59,23 @@ quarto-os:
 
 ::::: {#desktop .os-desktop height="100vh" title="Quarto OS"}
 
-[Documentation](docs/index.qmd){.os-shortcut icon="book" window="docs"}
-[Content windows](docs/examples/windows.qmd){.os-shortcut icon="content" window="docs"}
-[Terminals](docs/examples/terminal.qmd){.os-shortcut icon="terminal" window="docs"}
-[R & Python](docs/examples/consoles.qmd){.os-shortcut icon="plot" window="docs"}
-[Git lesson](docs/examples/git-lesson.qmd){.os-shortcut icon="git" window="docs"}
-[Desktop](docs/examples/desktop.qmd){.os-shortcut icon="desktop" window="docs"}
-[Slides](docs/examples/slides.qmd){.os-shortcut icon="slides" window="docs"}
+[Documentation](docs/index.qmd){.os-shortcut window="docs"}
+
+::: {.os-folder title="Examples"}
+[Content windows](docs/examples/windows.qmd){.os-shortcut window="docs"}
+[Terminals](docs/examples/terminal.qmd){.os-shortcut window="docs"}
+[R & Python](docs/examples/consoles.qmd){.os-shortcut window="docs"}
+[Git lesson](docs/examples/git-lesson.qmd){.os-shortcut window="docs"}
+[Desktop](docs/examples/desktop.qmd){.os-shortcut window="docs"}
+[Slides](docs/examples/slides.qmd){.os-shortcut window="docs"}
+:::
+
 [waves.py]{.os-shortcut file="~/demo/waves.py" window="editor"}
 [fit.R]{.os-shortcut file="~/demo/fit.R" window="editor"}
-[demo]{.os-shortcut path="~/demo" icon="folder"}
+[demo]{.os-shortcut path="~/demo"}
+[R]{.os-shortcut app="r" cwd="~/demo"}
+[Python]{.os-shortcut app="python" cwd="~/demo"}
+[Terminal]{.os-shortcut app="terminal" cwd="~/demo"}
 [GitHub](https://github.com/jansim/quarto-os){.os-shortcut external=true}
 
 ::: {#docs .os-window app="browser" url="./docs/" x="max(220px, calc(100% - 1216px))" y=12 width="min(1200px, calc(100% - 236px))" height="calc(100% - var(--qos-dock-space) - 20px)"}

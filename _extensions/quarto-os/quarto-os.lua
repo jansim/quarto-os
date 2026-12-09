@@ -7,6 +7,7 @@
     [label]{.os-launch ...}                        -> <button class="qos-launch" data-qos-opts='{…}'>
     [label]{.os-link ...} / [label](url){.os-link}   -> <button|a class="qos-link" data-qos-opts='{…}'>
     [label]{.os-shortcut ...} / [label](url){…}    -> <button|a class="qos-shortcut" …> (desktop icon)
+    ::: {.os-folder title="…"} shortcuts :::       -> <div class="qos-folder" data-qos-opts='{…}'> (a folder icon)
     `cmd`{.os-run target=id} / ```{.os-run}       -> class "qos-run" + data-qos-target
   and adds the JSON config (`quarto-os:` YAML, camelCase keys + usesVM), the
   html dependency. The VM (unkernel) needs no cross-origin isolation.
@@ -333,6 +334,12 @@ local function Div(el)
     note_dock(opts.dock)
     ensure_dep()
     return os_element("desktop", opts, el.identifier, other_classes(cls, "os-desktop", "qos-desktop"), guard_content(el.content))
+  elseif cls:includes("os-folder") then
+    -- a folder of shortcuts: an icon that opens a window listing them
+    if not is_html() then return el.content end
+    ensure_dep()
+    return pandoc.Div(el.content, pandoc.Attr(el.identifier, other_classes(cls, "os-folder", "qos-folder"),
+      { ["data-qos-opts"] = json(attr_table(el.attributes)) }))
   end
   -- windows produced by the shortcode
   if cls:includes("qos-window") and el.attributes["data-qos-opts"] then

@@ -109,10 +109,11 @@ app; they take any window attribute, plus:
 | `file` | A file of the VM to open in the editor (its folder becomes the workspace) |
 | `window` | Id of a window to reuse: a browser goes to the link, the editor opens the file; if it isn't open, a new window gets this id |
 | `target` | Desktop to open on |
-| `icon` | An app name, `book`, `slides`, `git`, `desktop`, `folder`, or an image path |
+| `icon` | An app name or an image path (default: the file's type, a web page, a folder, or the app) |
 | `external` | `true` → an ordinary link to a new tab |
 
-On a desktop, shortcuts line up in a column of icons. A Markdown link
+On a desktop, shortcuts line up in a column of icons; a `::: {.os-folder title="Examples"}`
+div groups shortcuts into a folder icon that opens a window listing them. A Markdown link
 (`[Docs](docs/index.qmd){.os-shortcut}`) opens its page in a browser window.
 
 ### Document options

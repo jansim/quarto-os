@@ -84,17 +84,23 @@ load — see [Limitations](../index.qmd#limitations).
 `.os-shortcut` draws a desktop icon. Inside a desktop the shortcuts line up in a column
 on the left (`shortcuts="right"` on the desktop moves them). They take the same
 attributes as launch buttons, plus `file` (a file of the VM to open in the editor),
-`window` (the id of a window to reuse) and `icon`. A Markdown link becomes a shortcut to
-that page, shown in a browser window:
+`window` (the id of a window to reuse) and `icon`. The icon says what opens: a file by its
+type, a web page, a folder, or the app. A Markdown link becomes a shortcut to
+that page, shown in a browser window.
 
 ````markdown
 ::: {#files .os-desktop height="420px" title="Lab 3"}
 
 [TASK.md]{.os-shortcut file="~/lab3/TASK.md" window="lab-editor"}
 [poem.txt]{.os-shortcut file="~/lab3/poem.txt" window="lab-editor"}
-[lab3]{.os-shortcut path="~/lab3" icon="folder"}
+[lab3]{.os-shortcut path="~/lab3"}
 [Word count]{.os-shortcut app="terminal" cwd="~/lab3" run="wc -w poem.txt" title="wc"}
+
+::: {.os-folder title="Pages"}
 [Content windows](windows.qmd){.os-shortcut window="lab-web"}
+[Terminals](terminal.qmd){.os-shortcut window="lab-web"}
+[Git lesson](git-lesson.qmd){.os-shortcut window="lab-web"}
+:::
 
 :::
 ````
@@ -103,14 +109,22 @@ that page, shown in a browser window:
 
 [TASK.md]{.os-shortcut file="~/lab3/TASK.md" window="lab-editor"}
 [poem.txt]{.os-shortcut file="~/lab3/poem.txt" window="lab-editor"}
-[lab3]{.os-shortcut path="~/lab3" icon="folder"}
+[lab3]{.os-shortcut path="~/lab3"}
 [Word count]{.os-shortcut app="terminal" cwd="~/lab3" run="wc -w poem.txt" title="wc"}
+
+::: {.os-folder title="Pages"}
 [Content windows](windows.qmd){.os-shortcut window="lab-web"}
+[Terminals](terminal.qmd){.os-shortcut window="lab-web"}
+[Git lesson](git-lesson.qmd){.os-shortcut window="lab-web"}
+:::
 
 :::
 
 Both files open in the same editor window, `#lab-editor`: the first click opens it, the
 second adds a tab. Close it, and the next click opens a new one.
+
+To keep a desktop tidy, put shortcuts in a folder: a div with the class `.os-folder`
+shows a folder icon that opens a window listing them, like *Pages* above.
 
 The same attributes make a link with `.os-link`: open
 [TASK.md]{.os-link file="~/lab3/TASK.md" window="lab-editor" target="files"} in the

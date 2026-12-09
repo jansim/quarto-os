@@ -36,13 +36,15 @@ const ICONS = {
   r: sq(lg('b', '#4f8fd6', '#1c4f95'), '<rect x="11" y="15" width="42" height="34" rx="6" fill="#0f2f5c" fill-opacity=".35"/><text x="32" y="43.5" text-anchor="middle" font-family="Helvetica Neue,Arial,sans-serif" font-size="29" font-weight="700" fill="#fff">R</text>'),
   python: sq(lg('b', '#3f78b3', '#24496f'), '<rect x="9" y="11" width="46" height="40" rx="5" fill="#13263b"/><path d="M15 24l6 5-6 5M24 24l6 5-6 5M33 24l6 5-6 5" fill="none" stroke="#ffd43b" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 41h20" stroke="#f2f2f2" stroke-width="3.2" stroke-linecap="round"/>'),
   plot: sq(lg('b', '#fff', '#e3e7ee'), '<path d="M15 14v35h35" fill="none" stroke="#5b6472" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><rect x="20" y="34" width="6" height="12" rx="1.5" fill="#f29b1d"/><rect x="29" y="26" width="6" height="20" rx="1.5" fill="#2e8ef0"/><rect x="38" y="30" width="6" height="16" rx="1.5" fill="#34c759"/><path d="M19 27l9-8 8 5 11-9" fill="none" stroke="#e5484d" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>'),
-  book: sq(lg('b', '#ff8a5c', '#d9432f'), '<path d="M17 14h26a4 4 0 0 1 4 4v28H21a4 4 0 0 0-4 4z" fill="#fff"/><path d="M17 50a4 4 0 0 1 4-4h26v5H21a1 1 0 0 0 0 2h26" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><path d="M24 22h16M24 28h16M24 34h10" stroke="#e0705a" stroke-width="2.6" stroke-linecap="round"/>'),
-  slides: sq(lg('b', '#ffcf5c', '#f08a1c'), '<rect x="11" y="14" width="42" height="28" rx="3" fill="#fff"/><path d="M32 42v8M24 52l8-6 8 6" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><rect x="17" y="20" width="18" height="3.5" rx="1.75" fill="#f08a1c"/><path d="M17 30h14M17 35h10" stroke="#c4c8d0" stroke-width="2.6" stroke-linecap="round"/><circle cx="42" cy="31" r="6" fill="#2e8ef0"/>'),
-  git: sq(lg('b', '#f4775a', '#d23f22'), '<g fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round"><path d="M22 16v32M22 30c0-6 20-4 20-12"/></g><g fill="#fff"><circle cx="22" cy="16" r="5"/><circle cx="22" cy="48" r="5"/><circle cx="42" cy="17" r="5"/></g>'),
-  desktop: sq(lg('b', '#e9edf5', '#c9d1df') + lg('s', '#4a7bff', '#c04fa0'), '<rect x="9" y="13" width="46" height="31" rx="3.5" fill="#2b2d33"/><rect x="11.5" y="15.5" width="41" height="26" rx="1.5" fill="url(#s)"/><rect x="16" y="20" width="18" height="12" rx="1.5" fill="#fff" fill-opacity=".9"/><path d="M28 44l-2 7h12l-2-7" fill="#9aa3b2"/><rect x="21" y="50" width="22" height="3.5" rx="1.75" fill="#7d8696"/>'),
-  folder: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs>' + lg('f', '#8fd0ff', '#3a9af2') + '</defs><path d="M6 16a4 4 0 0 1 4-4h14l5 5h25a4 4 0 0 1 4 4v29H6z" fill="#2a7fdc"/><path d="M6 24a4 4 0 0 1 4-4h44a4 4 0 0 1 4 4v24a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4z" fill="url(#f)"/><path d="M6.5 25.5h51" stroke="#fff" stroke-opacity=".5"/></svg>',
   content: sq(lg('b', '#ffd86b', '#f29b1d'), '<path d="M20 13h17l9 9v29a2 2 0 0 1-2 2H20a2 2 0 0 1-2-2V15a2 2 0 0 1 2-2z" fill="#fff"/><path d="M37 13v9h9" fill="#e9e9ee"/><path d="M23 30h17M23 36h17M23 42h11" stroke="#b9bcc4" stroke-width="2.4" stroke-linecap="round"/>')
 };
+// shortcuts to a folder (`path`) and to a web page (a link or `url`)
+const FOLDER = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs>' + lg('f', '#8fd0ff', '#3a9af2') + '</defs><path d="M6 16a4 4 0 0 1 4-4h14l5 5h25a4 4 0 0 1 4 4v29H6z" fill="#2a7fdc"/><path d="M6 24a4 4 0 0 1 4-4h44a4 4 0 0 1 4 4v24a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4z" fill="url(#f)"/><path d="M6.5 25.5h51" stroke="#fff" stroke-opacity=".5"/></svg>';
+const WEBPAGE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs>' + lg('p', '#fff', '#eceef3') + lg('g', '#62d2ff', '#1769e0') + '</defs>' +
+  '<path d="M15 5h23l13 13v39a3 3 0 0 1-3 3H15a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3z" fill="url(#p)" stroke="#c3c8d2"/>' +
+  '<path d="M38 5v10a3 3 0 0 0 3 3h10" fill="#dde1e8" stroke="#c3c8d2" stroke-linejoin="round"/>' +
+  '<circle cx="31.5" cy="38" r="13" fill="url(#g)"/><g fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="1.6"><ellipse cx="31.5" cy="38" rx="5.5" ry="13"/><path d="M18.5 38h26M20.5 31h22M20.5 45h22"/></g></svg>';
+
 // A document with a badge for its type (`py`, `R`, …): files on desktops and in links.
 const BADGES = { py: ['PY', '#3776ab', '#ffd43b'], r: ['R', '#276dc3', '#fff'], qmd: ['QMD', '#4a90c2', '#fff'], md: ['MD', '#5b6472', '#fff'],
   ipynb: ['IPYNB', '#f37726', '#fff'], csv: ['CSV', '#1f9d55', '#fff'], json: ['JSON', '#8e6bbf', '#fff'], html: ['HTML', '#e4572e', '#fff'],
@@ -750,10 +752,14 @@ function launchDefaults(o) {
   return o;
 }
 
+// The icon says what opens: a file by its type, a web page, a folder, else the app.
 function launchIcon(o) {
   const i = o.icon;
-  if (i) return ICONS[i] ? svgUrl(ICONS[i]) : new URL(i, D.baseURI).href;
-  return svgUrl(o.file != null && o.app === 'vscode' ? fileIcon(o.file) : (apps[o.app] || apps.content).icon);
+  if (i) return apps[i] ? svgUrl(apps[i].icon) : new URL(i, D.baseURI).href;
+  if (o.file != null && o.app === 'vscode') return svgUrl(fileIcon(o.file));
+  if (o.url && o.app === 'browser') return svgUrl(WEBPAGE);
+  if (o.path != null && o.app === 'explorer') return svgUrl(FOLDER);
+  return svgUrl((apps[o.app] || apps.content).icon);
 }
 
 // `window=ID`: reuse that window if it is open (a browser goes to the URL, the editor
@@ -793,6 +799,37 @@ function setupShortcut(el) {
   if (!el.title) el.title = label.textContent.trim();
   el.append(img, label);
   if (el.matches('a')) el.draggable = false;
+}
+
+// a folder of shortcuts (`.os-folder`): a folder icon that opens a window listing them
+function setupFolder(el) {
+  const o = opt(el), title = o.title || 'Folder';
+  const items = h('div', 'qos-folder-items');
+  $$('.qos-shortcut', el).forEach(sc => { setupShortcut(sc); items.appendChild(sc); });
+  const b = btn('qos-shortcut qos-folder-sc');
+  if (el.id) b.id = el.id;
+  const img = h('img', 'qos-sc-icon');
+  img.alt = ''; img.draggable = false;
+  img.src = o.icon ? launchIcon({ icon: o.icon }) : svgUrl(FOLDER);
+  b.title = title;
+  b.append(img, h('span', 'qos-sc-label', esc(title)));
+  b.qosFolder = { title, items, opts: o, win: null };
+  el.replaceWith(b);
+}
+
+function openFolder(b) {
+  const f = b.qosFolder;
+  f.win = Promise.resolve(f.win).catch(() => null).then(w => {
+    if (alive(w)) {
+      if (w.state === 'minimized') w.restore();
+      w.focus();
+      return w;
+    }
+    const opts = { title: f.title, content: f.items, origin: b, width: f.opts.width || 420 };
+    ['x', 'y', 'height', 'theme'].forEach(k => { if (f.opts[k] != null) opts[k] = f.opts[k]; });
+    return open('content', opts).then(nw => { nw.body.classList.add('qos-folder-body'); return nw; });
+  });
+  return f.win;
 }
 
 // == run snippets
@@ -935,7 +972,7 @@ function pageUsesVM() {
   const vmApp = a => !!(apps[a] && apps[a].vm);
   return !!D.querySelector('.qos-run') ||
     $$('.qos-window').some(e => vmApp(opt(e).app)) ||
-    $$('.qos-launch, .qos-link, .qos-shortcut').some(e => { const o = launchOpts(e); return !yes(o.external) && vmApp(o.app); }) ||
+    $$('.qos-launch, .qos-link, .qos-shortcut:not(.qos-folder-sc)').some(e => { const o = launchOpts(e); return !yes(o.external) && vmApp(o.app); }) ||
     $$('.qos-desktop').some(e => (opt(e).dock == null ? 'terminal' : opt(e).dock).split(/[\s,]+/).some(vmApp));
 }
 
@@ -968,6 +1005,7 @@ function init() {
       if (w && e.isIntersecting) { w.near = true; io.unobserve(e.target); w.kick(); }
     }), { rootMargin: '300px' });
   }
+  $$('.qos-folder').forEach(setupFolder);
   $$('.qos-desktop').forEach(el => new Desktop(el));
   $$('.qos-window').forEach(initWindow);
   $$('.qos-run').forEach(setupRun);
@@ -976,6 +1014,7 @@ function init() {
 
   D.addEventListener('click', e => {
     const l = e.target.closest('.qos-launch, .qos-link, .qos-shortcut'), rb = e.target.closest('.qos-runbtn'), rc = e.target.closest('code.qos-run');
+    if (l && l.qosFolder) { openFolder(l).catch(err => console.error('[quarto-os]', err)); return; }
     if (l) {
       const o = launchOpts(l), a = l.matches('a[href]');
       if (yes(o.external)) { if (!a && o.url) W.open(o.url, '_blank', 'noopener'); return; }
