@@ -336,8 +336,20 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     let type = en.type;
     if (type === 'link') { try { const s = await vm.stat(path); type = s ? s.type : 'file'; } catch (e) { type = 'file'; } }
     if (type === 'dir') go(path);
+    else if (/\.(desktop|url)$/i.test(en.name) && os.launch && await launchEntry(path)) { /* opened like a desktop shortcut */ }
     else if (opts.preview === true || opts.preview === 'true') quickLook(en);
     else openInCode(path, false);
+  }
+
+  // a .desktop / .url file opens what it points to, as its desktop shortcut would
+  async function launchEntry(path) {
+    try {
+      const [{ parseEntry }, text] = await Promise.all([import('./desktop-sync.js'), vm.readText(path)]);
+      const p = parseEntry(text);
+      if (!p) return false;
+      await os.launch(p.opts, win.el);
+      return true;
+    } catch (e) { return false; }
   }
 
   function sameContainer(w) { return w.el && win.el && w.el.parentElement === win.el.parentElement; }

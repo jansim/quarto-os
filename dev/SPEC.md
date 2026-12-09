@@ -125,6 +125,12 @@ Nested `.os-window`s become floating windows inside the desktop.
   `::: {.os-folder title=…}` (→ `<div class="qos-folder" data-qos-opts>`) becomes a
   folder shortcut (`button.qos-shortcut.qos-folder-sc`); its shortcuts move into a
   `.qos-folder-items` list shown in a content window on click (one window per folder).
+  Desktop `folder="~/Desktop"`: after the VM is ready (never boots it), apps/desktop-sync.js
+  writes the shortcuts there once (one `sh` call; link/app → NAME.desktop with
+  `X-QuartoOS=<json opts>`, file/path → symlink, .os-folder → dir; marker in
+  ~/.cache/quarto-os) and then follows the folder with vm.watch (folder dirs only while
+  their window is open): new entries → icons, removed → icons go; context menu / Delete
+  removes the file. Files opens .desktop/.url files through QuartoOS.launch.
   Shortcuts inside a `.os-desktop` are moved into a `.qos-shortcuts` icon column;
   new desktop windows then cascade from right of that column.
 
