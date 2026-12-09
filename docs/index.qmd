@@ -22,7 +22,7 @@ documents, websites and reveal.js slides — built for teaching.]{.tagline}
 ::: {.hero-buttons}
 [quarto add jansim/quarto-os]{.install-chip}
 [Get started](#install){.btn .btn-primary}
-[See the examples](#examples){.btn .btn-outline-primary}
+[Try it](../index.qmd){.btn .btn-outline-primary target="_top"}
 [GitHub](https://github.com/jansim/quarto-os){.btn .btn-outline-secondary}
 :::
 ::::
