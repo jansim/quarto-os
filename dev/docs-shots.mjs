@@ -1,6 +1,6 @@
 // Screenshot the rendered docs site (served by dev/server.mjs) with Playwright.
 // Usage: node dev/docs-shots.mjs <baseUrl> <outDir> [page ...] [--wait=ms] [--width=px] [--height=px] [--full]
-//   e.g. node dev/docs-shots.mjs http://localhost:8204 /tmp/shots index.html examples/windows.html --wait=4000 --full
+//   e.g. node dev/docs-shots.mjs http://localhost:8204 /tmp/shots docs/index.html docs/examples/windows.html --wait=4000 --full
 import { chromium } from '/opt/node22/lib/node_modules/playwright/index.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
