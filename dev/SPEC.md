@@ -76,7 +76,7 @@ Window attributes (all optional):
 | `app` | `content` (default; wraps the div's markdown), `terminal`, `vscode`, `explorer`, `browser` |
 | `title` | title bar text (default: app title) |
 | `width`, `height` | CSS lengths; bare numbers mean px |
-| `x`, `y` | position (px) when floating (inside a desktop, a slide, or `float=true`) |
+| `x`, `y` | position when floating (inside a desktop, a slide, or `float=true`): px or any CSS length |
 | `float` | `true` → absolutely positioned & draggable over its container instead of in the flow |
 | `id` | via `#id`; used by `.os-run target=` |
 | `theme` | `light` / `dark` chrome for this window |
@@ -98,15 +98,34 @@ Paths may start with `~` (= VM home, `/home/user`).
 ````
 
 `height` default `480px`; `dock` default `terminal,vscode,explorer,browser`;
-`menubar` default `true`; `title` = app name shown in the menubar.
+`menubar` default `true`; `title` = app name shown in the menubar; `shortcuts`
+`left` (default) / `right` = side of the shortcut icon column.
 Nested `.os-window`s become floating windows inside the desktop.
 
-### Launchers and run snippets
+### Launchers, links, shortcuts and run snippets
 
 ```markdown
 [New terminal]{.os-launch app="terminal" target="desk" cwd="~/repo"}
+[fit.R]{.os-link file="~/repo/fit.R"}
+[fit.R]{.os-shortcut file="~/repo/fit.R" window="editor"}
+[Docs](docs/index.qmd){.os-shortcut window="web"}
 `git status`{.os-run target="t1"}
 ```
+
+- `.os-launch` (button), `.os-link` (link), `.os-shortcut` (icon above a label) all
+  open an app with window attributes, plus `file` (VM file for the editor: sets
+  `folder` = its directory, `open` = the file), `window` (id of a window to reuse:
+  browser → `navigate(url)`, vscode → `openFile`, explorer → `navigate(path)`,
+  terminal/console → `run`; else open a new window with that id), `icon` (app name or
+  image URL; default: file-type document for `file`, web page for a URL, folder for
+  `path`, else the app icon), `external=true` (plain link, new tab).
+  `app` defaults: `file` → vscode, link href / `url` → browser, `path` → explorer,
+  else terminal. On a Link the href is the URL (Ctrl/⌘-click keeps browser behaviour).
+  `::: {.os-folder title=…}` (→ `<div class="qos-folder" data-qos-opts>`) becomes a
+  folder shortcut (`button.qos-shortcut.qos-folder-sc`); its shortcuts move into a
+  `.qos-folder-items` list shown in a content window on click (one window per folder).
+  Shortcuts inside a `.os-desktop` are moved into a `.qos-shortcuts` icon column;
+  new desktop windows then cascade from right of that column.
 
 - `.os-launch` → a button; each click opens a NEW window instance (any window
   attribute may be given). Target resolution when `target` is absent: inside a
@@ -140,6 +159,9 @@ quarto-os:
   the JSON object (`x`,`y`,`width`,`height` kept as strings).
 - Desktop: `<div class="qos-desktop" id="…" data-qos-opts='{…}'>…qos-window children…</div>`
 - Launcher: `<button type="button" class="qos-launch" data-qos-opts='{…, "target":"desk"}'>label</button>`
+- Link / shortcut: `<button type="button" class="qos-link|qos-shortcut" data-qos-opts='{"app":…}'>label</button>`,
+  or for Markdown links `<a href="…" class="qos-link|qos-shortcut" data-qos-opts='{…}'>label</a>`
+  (`external` adds `target="_blank" rel="noopener"`). Lua fills in the default `app`.
 - Run: `<code class="qos-run" data-qos-target="t1">git status</code>`; for code
   blocks the `<div class="sourceCode">`/`<pre>` gets class `qos-run` and the
   `data-qos-target` attribute.
@@ -158,6 +180,8 @@ QuartoOS.baseUrl           // URL of the extension folder (from document.current
 QuartoOS.open(app, opts)   // → Promise<Win>; opts as window attributes + {target, content}
 QuartoOS.vm()              // → Promise<VM> (lazy import of vm/vm.js; singleton)
 QuartoOS.run(text, target) // os-run behaviour
+QuartoOS.launch(opts, origin) // launcher/link/shortcut behaviour (app defaults, `file`, `window` reuse)
+QuartoOS.fileIcon(name)    // data: URL of a document icon badged with the file type
 QuartoOS.loadScript(url)   // classic <script>, cached; hides window.define while loading (AMD clash with Monaco)
 QuartoOS.loadCSS(url)      // cached <link rel=stylesheet>
 QuartoOS.apps              // registry {name: {title, icon (svg string), module, vm, size:[w,h]}}

@@ -38,6 +38,28 @@ const ICONS = {
   plot: sq(lg('b', '#fff', '#e3e7ee'), '<path d="M15 14v35h35" fill="none" stroke="#5b6472" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><rect x="20" y="34" width="6" height="12" rx="1.5" fill="#f29b1d"/><rect x="29" y="26" width="6" height="20" rx="1.5" fill="#2e8ef0"/><rect x="38" y="30" width="6" height="16" rx="1.5" fill="#34c759"/><path d="M19 27l9-8 8 5 11-9" fill="none" stroke="#e5484d" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>'),
   content: sq(lg('b', '#ffd86b', '#f29b1d'), '<path d="M20 13h17l9 9v29a2 2 0 0 1-2 2H20a2 2 0 0 1-2-2V15a2 2 0 0 1 2-2z" fill="#fff"/><path d="M37 13v9h9" fill="#e9e9ee"/><path d="M23 30h17M23 36h17M23 42h11" stroke="#b9bcc4" stroke-width="2.4" stroke-linecap="round"/>')
 };
+// shortcuts to a folder (`path`) and to a web page (a link or `url`)
+const FOLDER = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs>' + lg('f', '#8fd0ff', '#3a9af2') + '</defs><path d="M6 16a4 4 0 0 1 4-4h14l5 5h25a4 4 0 0 1 4 4v29H6z" fill="#2a7fdc"/><path d="M6 24a4 4 0 0 1 4-4h44a4 4 0 0 1 4 4v24a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4z" fill="url(#f)"/><path d="M6.5 25.5h51" stroke="#fff" stroke-opacity=".5"/></svg>';
+const WEBPAGE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs>' + lg('p', '#fff', '#eceef3') + lg('g', '#62d2ff', '#1769e0') + '</defs>' +
+  '<path d="M15 5h23l13 13v39a3 3 0 0 1-3 3H15a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3z" fill="url(#p)" stroke="#c3c8d2"/>' +
+  '<path d="M38 5v10a3 3 0 0 0 3 3h10" fill="#dde1e8" stroke="#c3c8d2" stroke-linejoin="round"/>' +
+  '<circle cx="31.5" cy="38" r="13" fill="url(#g)"/><g fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="1.6"><ellipse cx="31.5" cy="38" rx="5.5" ry="13"/><path d="M18.5 38h26M20.5 31h22M20.5 45h22"/></g></svg>';
+
+// A document with a badge for its type (`py`, `R`, …): files on desktops and in links.
+const BADGES = { py: ['PY', '#3776ab', '#ffd43b'], r: ['R', '#276dc3', '#fff'], qmd: ['QMD', '#4a90c2', '#fff'], md: ['MD', '#5b6472', '#fff'],
+  ipynb: ['IPYNB', '#f37726', '#fff'], csv: ['CSV', '#1f9d55', '#fff'], json: ['JSON', '#8e6bbf', '#fff'], html: ['HTML', '#e4572e', '#fff'],
+  js: ['JS', '#e8c21a', '#222'], sh: ['SH', '#2b2b30', '#9cf29c'], txt: ['TXT', '#8e8e93', '#fff'] };
+function fileIcon(name) {
+  const m = /\.([\w-]+)$/.exec(String(name).split('/').pop()), ext = m ? m[1].toLowerCase() : '';
+  const [t, bg, fg] = BADGES[ext] || (ext && ext.length <= 4 ? [ext.toUpperCase(), '#8e8e93', '#fff'] : []);
+  const w = t ? Math.min(46, 12 + t.length * 8) : 0;
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs>' + lg('p', '#fff', '#eceef3') + '</defs>' +
+    '<path d="M15 5h23l13 13v39a3 3 0 0 1-3 3H15a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3z" fill="url(#p)" stroke="#c3c8d2"/>' +
+    '<path d="M38 5v10a3 3 0 0 0 3 3h10" fill="#dde1e8" stroke="#c3c8d2" stroke-linejoin="round"/>' +
+    '<path d="M19 24h20M19 29h24M19 34h16" stroke="#c9cdd6" stroke-width="2.2" stroke-linecap="round"/>' +
+    (t ? `<rect x="${32 - w / 2}" y="40" width="${w}" height="14" rx="3.5" fill="${bg}"/><text x="32" y="50.6" text-anchor="middle" font-family="Helvetica Neue,Arial,sans-serif" font-size="10" font-weight="700" fill="${fg}">${esc(t)}</text>` : '') + '</svg>';
+}
+
 const light = (k, label, d) => `<button type="button" class="qos-light qos-${k}" aria-label="${label}" title="${label}"><svg viewBox="0 0 12 12"><path d="${d}"/></svg></button>`;
 const LIGHTS = '<div class="qos-lights">' + light('close', 'Close', 'M3.6 3.6l4.8 4.8M8.4 3.6l-4.8 4.8') +
   light('min', 'Minimize', 'M2.8 6h6.4') + light('max', 'Zoom', 'M3.2 4.4v4.4h4.4zM8.8 7.6V3.2H4.4z') + '</div>';
@@ -110,7 +132,9 @@ class Win {
     }
     if (el.parentNode !== host.el) host.el.appendChild(el);
     const box = this.box(), t = host.type;
-    s.width = px(o.width) || Math.min(sz[0], Math.max(240, box.w - 24)) + 'px';
+    // new windows on a desktop start right of its shortcut icons (if they're on the left)
+    const sc = t === 'desktop' && host.desk.scBox, l0 = sc && !sc.classList.contains('qos-sc-right') ? sc.offsetLeft + sc.offsetWidth : 0;
+    s.width = px(o.width) || Math.min(sz[0], Math.max(240, box.w - 24 - (o.x == null ? l0 : 0))) + 'px';
     s.height = px(o.height) || (this.app === 'content' ? '' : Math.min(sz[1], Math.max(140, box.h - 60)) + 'px');
     let x = o.x, y = o.y;
     if (x == null || y == null) {
@@ -120,11 +144,11 @@ class Win {
       let cx = 0, cy = 0;
       if (t === 'anchor') { /* at the anchor */ }
       else if (prev) { cx = prev.el.offsetLeft + 26; cy = prev.el.offsetTop + 26; }
-      else if (t === 'desktop') { cx = 40; cy = 24; }
+      else if (t === 'desktop') { cx = l0 + 40; cy = 24; }
       else { cx = (box.w - ww) / 2; cy = (box.h - wh) / 2 - 40; }
       if (t !== 'anchor' && (cx + ww > box.w - 8 || cy + wh > box.h - 8)) {
         host.wrap = ((host.wrap || 0) + 1) % 6;
-        cx = (t === 'desktop' ? 16 : (box.w - ww) / 2 - 60) + host.wrap * 30; cy = 12 + host.wrap * 12;
+        cx = (t === 'desktop' ? l0 + 16 : (box.w - ww) / 2 - 60) + host.wrap * 30; cy = 12 + host.wrap * 12;
       }
       if (x == null) x = Math.round(Math.max(0, cx));
       if (y == null) y = Math.round(Math.max(t === 'anchor' ? 0 : 8, cy));
@@ -138,11 +162,14 @@ class Win {
   fit() {
     const el = this.el, s = el.style, b = this.box();
     if (!this.floating || this.host.type === 'anchor' || this.state === 'maximized' || this.fs || !el.offsetWidth || !this.host.el.clientWidth) return;
-    const k = this.want || (this.want = { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight, sw: s.width, sh: s.height });
+    const k = this.want || (this.want = { w: el.offsetWidth, h: el.offsetHeight, sw: s.width, sh: s.height, sx: s.left, sy: s.top });
     s.width = k.w > b.w ? b.w + 'px' : k.sw;
     s.height = k.h > b.h ? b.h + 'px' : k.sh;
-    s.left = clamp(k.x, 0, Math.max(0, b.w - el.offsetWidth)) + 'px';
-    s.top = clamp(k.y, 0, Math.max(0, b.h - el.offsetHeight)) + 'px';
+    // positions may be relative (`x="40%"`): start from the wanted value, then clamp
+    s.left = k.sx; s.top = k.sy;
+    const x = el.offsetLeft, y = el.offsetTop, mx = Math.max(0, b.w - el.offsetWidth), my = Math.max(0, b.h - el.offsetHeight);
+    if (x < 0 || x > mx) s.left = clamp(x, 0, mx) + 'px';
+    if (y < 0 || y > my) s.top = clamp(y, 0, my) + 'px';
   }
 
   box() {
@@ -483,6 +510,7 @@ function mountBrowser(win, opts) {
   const go = u => {
     u = String(u || '').trim() || 'about:blank';
     if (!/^[a-z][\w+.-]*:|^[/.]/i.test(u)) u = 'https://' + u;
+    else if (/^[/.]/.test(u)) u = new URL(u, location.href).href; // page-relative: show where it goes
     hist.splice(idx + 1, Infinity, u);
     idx = hist.length - 1;
     load(u);
@@ -498,10 +526,13 @@ function mountBrowser(win, opts) {
   frame.addEventListener('load', () => {
     let u;
     try { u = frame.contentWindow.location.href; } catch (e) { return; } // cross-origin
-    if (!u || u === 'about:blank' || u === new URL(hist[idx] || 'about:blank', location.href).href) return;
+    // same-origin pages name the window, as a browser's tab would
+    const named = () => { try { const t = frame.contentDocument.title; if (t && !opts.title) win.setTitle(t); } catch (e) { /* ignore */ } };
+    if (!u || u === 'about:blank' || u === new URL(hist[idx] || 'about:blank', location.href).href) return named();
     hist.splice(idx + 1, Infinity, u);
     idx = hist.length - 1;
     show(u);
+    named();
   });
   bar.addEventListener('submit', e => { e.preventDefault(); go(input.value); });
   back.onclick = () => step(-1);
@@ -558,8 +589,19 @@ class Desktop {
     // image paths are relative to the page
     if (o.wallpaper) el.style.setProperty('--qos-wallpaper', /gradient\(|^#|^rgb|^hsl|^var\(/.test(o.wallpaper) ? o.wallpaper : 'url("' + new URL(o.wallpaper, D.baseURI).href + '") center / cover no-repeat');
     if ((o.theme || config.theme) === 'dark') el.classList.add('qos-desk-dark');
-    const kids = Array.from(el.children), extra = h('div', 'qos-desk-content');
     const screen = h('div', 'qos-screen');
+    // shortcuts line up in a column of desktop icons (left, or `shortcuts="right"`)
+    const scs = $$('.qos-shortcut', el).filter(s => !s.closest('.qos-window'));
+    if (scs.length) {
+      const box = this.scBox = h('div', 'qos-shortcuts' + (o.shortcuts === 'right' ? ' qos-sc-right' : ''));
+      scs.forEach(s => {
+        const p = s.parentNode;
+        box.appendChild(s);
+        if (p !== el && !p.children.length && !p.textContent.trim()) p.remove();
+      });
+      screen.appendChild(box);
+    }
+    const kids = Array.from(el.children), extra = h('div', 'qos-desk-content');
     kids.forEach(k => { if (!k.classList.contains('qos-window')) extra.appendChild(k); });
     if (extra.firstChild) screen.appendChild(extra);
     if (o.menubar == null || yes(o.menubar)) {
@@ -687,6 +729,107 @@ function open(app, opts) {
   win.focus(true);
   if (host.desk && !inView(host.desk.el)) scrollTo(host.desk.el, 'nearest');
   return Promise.resolve(win.mount()).then(() => { win.focus(); return win; });
+}
+
+// == launchers, links and desktop shortcuts
+// All three open an app with window attributes. `app` follows from what is given:
+// `file` → the editor, a link's URL (or `url`) → the browser, `path` → files, else a terminal.
+function launchOpts(el) {
+  const o = opt(el);
+  if (o.url == null && el.matches('a[href]')) o.url = el.href;
+  return launchDefaults(o);
+}
+function launchDefaults(o) {
+  if (!o.app) o.app = o.file != null ? 'vscode' : o.url ? 'browser' : o.path != null ? 'explorer' : 'terminal';
+  if (o.file != null && o.app === 'vscode') {
+    // a file of the VM: `~/…` or absolute, else relative to `folder` (or to ~)
+    let f = String(o.file);
+    if (!/^[~/]/.test(f) && o.folder == null) f = '~/' + f;
+    const i = f.lastIndexOf('/');
+    if (o.folder == null && i > 0) o.folder = f.slice(0, i);
+    if (o.open == null) o.open = f;
+  }
+  return o;
+}
+
+// The icon says what opens: a file by its type, a web page, a folder, else the app.
+function launchIcon(o) {
+  const i = o.icon;
+  if (i) return apps[i] ? svgUrl(apps[i].icon) : new URL(i, D.baseURI).href;
+  if (o.file != null && o.app === 'vscode') return svgUrl(fileIcon(o.file));
+  if (o.url && o.app === 'browser') return svgUrl(WEBPAGE);
+  if (o.path != null && o.app === 'explorer') return svgUrl(FOLDER);
+  return svgUrl((apps[o.app] || apps.content).icon);
+}
+
+// `window=ID`: reuse that window if it is open (a browser goes to the URL, the editor
+// opens the file, files goes to the path, a terminal or console runs `run`);
+// otherwise open a new window with that id.
+function launch(o, origin) {
+  o = Object.assign({}, o);
+  const id = o.window ? String(o.window).replace(/^#/, '') : '';
+  delete o.window;
+  const t = id && D.getElementById(id), w = t && t.qosWin;
+  if (w && (alive(w) || w.closedBar)) {
+    if (w.state === 'minimized' || w.state === 'collapsed' || w.closedBar) w.restore();
+    if (!w.floating && !inView(w.el)) scrollTo(w.el, 'center');
+    w.focus();
+    w.mount();
+    return w.ready.then(inst => {
+      if (!inst) return w;
+      if (o.url && inst.navigate && w.app === 'browser') inst.navigate(o.url);
+      else if (o.open && inst.openFile) String(o.open).split(',').map(f => f.trim()).filter(Boolean).forEach(f => inst.openFile(f));
+      else if (o.path != null && inst.navigate) inst.navigate(o.path);
+      else if (o.run && inst.run) inst.run(o.run);
+      return w;
+    });
+  }
+  if (t && !w) warn('#' + id + ' is not a window');
+  else if (id) o.id = id;
+  return open(o.app, Object.assign(o, { origin }));
+}
+
+// a shortcut: an icon above its label (on a desktop, in its icon column)
+function setupShortcut(el) {
+  if (el.querySelector(':scope > .qos-sc-label')) return;
+  const label = h('span', 'qos-sc-label'), img = h('img', 'qos-sc-icon');
+  while (el.firstChild) label.appendChild(el.firstChild);
+  img.alt = ''; img.draggable = false;
+  img.src = launchIcon(launchOpts(el));
+  if (!el.title) el.title = label.textContent.trim();
+  el.append(img, label);
+  if (el.matches('a')) el.draggable = false;
+}
+
+// a folder of shortcuts (`.os-folder`): a folder icon that opens a window listing them
+function setupFolder(el) {
+  const o = opt(el), title = o.title || 'Folder';
+  const items = h('div', 'qos-folder-items');
+  $$('.qos-shortcut', el).forEach(sc => { setupShortcut(sc); items.appendChild(sc); });
+  const b = btn('qos-shortcut qos-folder-sc');
+  if (el.id) b.id = el.id;
+  const img = h('img', 'qos-sc-icon');
+  img.alt = ''; img.draggable = false;
+  img.src = o.icon ? launchIcon({ icon: o.icon }) : svgUrl(FOLDER);
+  b.title = title;
+  b.append(img, h('span', 'qos-sc-label', esc(title)));
+  b.qosFolder = { title, items, opts: o, win: null };
+  el.replaceWith(b);
+}
+
+function openFolder(b) {
+  const f = b.qosFolder;
+  f.win = Promise.resolve(f.win).catch(() => null).then(w => {
+    if (alive(w)) {
+      if (w.state === 'minimized') w.restore();
+      w.focus();
+      return w;
+    }
+    const opts = { title: f.title, content: f.items, origin: b, width: f.opts.width || 420 };
+    ['x', 'y', 'height', 'theme'].forEach(k => { if (f.opts[k] != null) opts[k] = f.opts[k]; });
+    return open('content', opts).then(nw => { nw.body.classList.add('qos-folder-body'); return nw; });
+  });
+  return f.win;
 }
 
 // == run snippets
@@ -829,7 +972,7 @@ function pageUsesVM() {
   const vmApp = a => !!(apps[a] && apps[a].vm);
   return !!D.querySelector('.qos-run') ||
     $$('.qos-window').some(e => vmApp(opt(e).app)) ||
-    $$('.qos-launch').some(e => vmApp(opt(e).app || 'terminal')) ||
+    $$('.qos-launch, .qos-link, .qos-shortcut:not(.qos-folder-sc)').some(e => { const o = launchOpts(e); return !yes(o.external) && vmApp(o.app); }) ||
     $$('.qos-desktop').some(e => (opt(e).dock == null ? 'terminal' : opt(e).dock).split(/[\s,]+/).some(vmApp));
 }
 
@@ -862,17 +1005,22 @@ function init() {
       if (w && e.isIntersecting) { w.near = true; io.unobserve(e.target); w.kick(); }
     }), { rootMargin: '300px' });
   }
+  $$('.qos-folder').forEach(setupFolder);
   $$('.qos-desktop').forEach(el => new Desktop(el));
   $$('.qos-window').forEach(initWindow);
   $$('.qos-run').forEach(setupRun);
-  $$('.qos-launch').forEach(l => l.style.setProperty('--qos-launch-icon', 'url("' + QOS.icon(opt(l).app || 'terminal') + '")'));
+  $$('.qos-launch, .qos-link').forEach(l => l.style.setProperty('--qos-launch-icon', 'url("' + launchIcon(launchOpts(l)) + '")'));
+  $$('.qos-shortcut').forEach(setupShortcut);
 
   D.addEventListener('click', e => {
-    const l = e.target.closest('.qos-launch'), rb = e.target.closest('.qos-runbtn'), rc = e.target.closest('code.qos-run');
+    const l = e.target.closest('.qos-launch, .qos-link, .qos-shortcut'), rb = e.target.closest('.qos-runbtn'), rc = e.target.closest('code.qos-run');
+    if (l && l.qosFolder) { openFolder(l).catch(err => console.error('[quarto-os]', err)); return; }
     if (l) {
+      const o = launchOpts(l), a = l.matches('a[href]');
+      if (yes(o.external)) { if (!a && o.url) W.open(o.url, '_blank', 'noopener'); return; }
+      if (a && (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) return; // a new tab, as usual
       e.preventDefault();
-      const o = opt(l);
-      open(o.app || 'terminal', Object.assign(o, { origin: l })).catch(err => console.error('[quarto-os]', err));
+      launch(o, l).catch(err => console.error('[quarto-os]', err));
     } else if (rb) {
       const pre = rb.parentNode.querySelector('pre');
       flash(rb.parentNode);
@@ -900,6 +1048,8 @@ const QOS = W.QuartoOS = {
   config, baseUrl, apps, windows, desktops,
   lastTerminal: null,
   open, vm, loadScript, loadCSS, plots,
+  launch: (opts, origin) => launch(launchDefaults(Object.assign({}, opts)), origin),
+  fileIcon: name => svgUrl(fileIcon(name)),
   run: (text, target, lang) => run(text, target, null, lang),
   icon: app => svgUrl((apps[app] || apps.content).icon),
   Win
