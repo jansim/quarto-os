@@ -616,7 +616,7 @@ class Desktop {
     const screen = h('div', 'qos-screen');
     // shortcuts line up in a column of desktop icons (left, or `shortcuts="right"`)
     const scs = $$('.qos-shortcut', el).filter(s => !s.closest('.qos-window'));
-    if (scs.length) {
+    if (scs.length || o.folder) {
       const box = this.scBox = h('div', 'qos-shortcuts' + (o.shortcuts === 'right' ? ' qos-sc-right' : ''));
       scs.forEach(s => {
         const p = s.parentNode;
@@ -825,6 +825,21 @@ function setupShortcut(el) {
   if (el.matches('a')) el.draggable = false;
 }
 
+function syncDesktop(desk, v) {
+  if (desk.synced) return;
+  desk.synced = import(baseUrl + 'apps/desktop-sync.js').then(m => m.sync(desk, v, QOS))
+    .catch(err => { desk.synced = null; warn('desktop sync: ' + err.message); });
+}
+
+// a shortcut made in script (the desktop sync adds the VM's files this way)
+function makeShortcut(opts, label) {
+  const b = btn('qos-shortcut');
+  b.setAttribute('data-qos-opts', JSON.stringify(opts));
+  b.textContent = label;
+  setupShortcut(b);
+  return b;
+}
+
 // a folder of shortcuts (`.os-folder`): a folder icon that opens a window listing them
 function setupFolder(el) {
   const o = opt(el), title = o.title || 'Folder';
@@ -947,6 +962,9 @@ function vm() {
   if (vmP) return vmP;
   vmP = import(baseUrl + 'vm/vm.js').then(m => m.createVM(config.vm || {}, { baseUrl }));
   vmP.then(v => v.on('plot', p => addPlot(v, p)), () => {});
+  // desktops with `folder` mirror that VM folder (~/Desktop), once something has booted the VM
+  // (a nice-to-have: it waits until the machine has settled and never boots it by itself)
+  vmP.then(v => v.ready.then(() => setTimeout(() => desktops.forEach(d => { if (d.opts.folder) syncDesktop(d, v); }), 1500)), () => {});
   // Boot progress is shown inside each app window (terminal, editor, explorer).
   vmP.catch(() => { vmP = null; });
   return vmP;
@@ -1074,6 +1092,7 @@ const QOS = W.QuartoOS = {
   open, vm, loadScript, loadCSS, plots,
   launch: (opts, origin) => launch(launchDefaults(Object.assign({}, opts)), origin),
   fileIcon: name => svgUrl(fileIcon(name)),
+  _ui: { makeShortcut, launchOpts, openFolder },
   run: (text, target, lang) => run(text, target, null, lang),
   icon: app => svgUrl((apps[app] || apps.content).icon),
   Win
