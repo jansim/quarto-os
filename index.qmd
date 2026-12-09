@@ -528,6 +528,9 @@ a service worker. Host the VM assets with your site and it works offline.
   read. Uncached parts of the image need the asset host after boot.
 - **Saving before navigation.** File changes are written about every second and on
   page exit; await `vm.save()` when the latest changes must be durable.
+- **Third-party sites in the browser app.** Many sites refuse to be embedded in an
+  iframe, and the page can't tell when that happens. GitHub and Google (except their
+  embed and publish-to-web links) show a notice with an *open in new tab* link instead.
 - **Devices.** Phones and other memory-constrained devices may be slow.
 - **R and Python** run on the emulated CPU: starting R takes a few seconds, importing
   matplotlib noticeably longer. Their files come from the image the first time they
