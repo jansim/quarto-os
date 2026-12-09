@@ -503,8 +503,8 @@ const BOOKMARKS = [
   { url: 'https://ourworldindata.org/', title: 'Our World in Data' },
   // explore & play
   { url: 'https://www.visualcinnamon.com/', title: 'Visual Cinnamon' },
-  { url: 'https://embed.windy.com/embed.html?type=map&location=coordinates&metricRain=default&metricTemp=default&metricWind=default&zoom=3&overlay=wind&product=ecmwf&level=surface&lat=36.598&lon=11.602&message=true', title: 'Windy' },
-  { url: 'https://radio.garden/', title: 'Radio Garden' },
+  { url: 'https://earth.nullschool.net/', title: 'Earth' },
+  { url: 'https://poolside.fm/', title: 'Poolside FM' },
   { url: 'https://xkcd.com/', title: 'xkcd' },
   { url: 'https://lichess.org/tv/frame', title: 'Lichess TV' }
 ];
