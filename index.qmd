@@ -40,7 +40,8 @@ quarto-os:
   This page is one Quarto OS desktop that fills the browser window. The icons on it are
   shortcuts: links with the class `.os-shortcut` (the examples in an `.os-folder`).
   A link to a page opens in the browser window `#docs` (`window="docs"`); a shortcut
-  with `file=` opens that file of the VM in the editor. See docs/index.qmd#shortcuts.
+  with `file=` opens that file of the VM in the editor. With `folder="~/Desktop"` the
+  icons are also files in the VM's ~/Desktop, kept in step both ways once the VM runs. See docs/index.qmd#shortcuts.
 -->
 
 ```{=html}
@@ -50,7 +51,7 @@ quarto-os:
 </script>
 ```
 
-::::: {#desktop .os-desktop height="100vh" title="Quarto OS"}
+::::: {#desktop .os-desktop height="100vh" title="Quarto OS" folder="~/Desktop"}
 
 [Documentation](docs/index.qmd){.os-shortcut window="docs"}
 

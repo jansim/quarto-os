@@ -96,7 +96,8 @@ Click to run: `python3 --version`{.os-run target="shell"}
 
 Desktops (`.os-desktop`) take `height` (default `480px`), `dock` (default
 `terminal,vscode,explorer,browser`), `menubar` (default `true`), `title`, `wallpaper` and
-`shortcuts` (`left` or `right`).
+`shortcuts` (`left` or `right`) and `folder` (e.g. `~/Desktop`: once the VM runs, the
+desktop's shortcuts become files there and the two stay in step both ways).
 
 ### Launchers, links and shortcuts
 
