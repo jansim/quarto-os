@@ -419,8 +419,7 @@ desktop → on that desktop; inside a reveal.js slide → floating on that slide
 into the page's desktop if there is exactly one; otherwise floating over the page.
 
 The [home page](../index.qmd){target="_top"} of this site is a desktop built this way:
-its icons are shortcuts to these pages, to an R and a Python script and a folder in its
-VM, and to the R and Python consoles.
+its icons are shortcuts to these pages and to an R and a Python script in its VM.
 
 ### Run snippets
 

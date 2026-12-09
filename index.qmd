@@ -34,20 +34,13 @@ quarto-os:
       plt.legend()
       plt.show()
       EOF
-      cat > README.md <<'EOF'
-      # demo
-
-      This folder lives in a Linux machine that runs in your browser.
-      Edit the files, run them with ▷, or open a terminal from the dock.
-      Nothing you do here leaves this tab.
-      EOF
 ---
 
 <!--
   This page is one Quarto OS desktop that fills the browser window. The icons on it are
-  shortcuts: links with the class `.os-shortcut` (the examples in an `.os-folder`). A link to a page opens in the browser
-  window `#docs` (`window="docs"`); a shortcut with `file=` opens that file of the VM
-  in the editor. See docs/index.qmd#shortcuts.
+  shortcuts: links with the class `.os-shortcut` (the examples in an `.os-folder`).
+  A link to a page opens in the browser window `#docs` (`window="docs"`); a shortcut
+  with `file=` opens that file of the VM in the editor. See docs/index.qmd#shortcuts.
 -->
 
 ```{=html}
@@ -72,13 +65,8 @@ quarto-os:
 
 [waves.py]{.os-shortcut file="~/demo/waves.py" window="editor"}
 [fit.R]{.os-shortcut file="~/demo/fit.R" window="editor"}
-[demo]{.os-shortcut path="~/demo"}
-[R]{.os-shortcut app="r" cwd="~/demo"}
-[Python]{.os-shortcut app="python" cwd="~/demo"}
-[Terminal]{.os-shortcut app="terminal" cwd="~/demo"}
-[GitHub](https://github.com/jansim/quarto-os){.os-shortcut external=true}
 
-::: {#docs .os-window app="browser" url="./docs/" x="max(220px, calc(100% - 1216px))" y=12 width="min(1200px, calc(100% - 236px))" height="calc(100% - var(--qos-dock-space) - 20px)"}
+::: {#docs .os-window app="browser" url="./docs/" x="max(124px, calc(100% - 1216px))" y=12 width="min(1200px, calc(100% - 140px))" height="calc(100% - var(--qos-dock-space) - 20px)"}
 :::
 
 :::::
