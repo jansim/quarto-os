@@ -73,7 +73,7 @@ const apps = {
   r: { title: 'R', icon: ICONS.r, module: 'apps/console.js', vm: true, console: true, size: [640, 380] },
   python: { title: 'Python', icon: ICONS.python, module: 'apps/console.js', vm: true, console: true, size: [640, 380] },
   // R and matplotlib plots (opens by itself; a window on the page takes them instead)
-  plot: { title: 'Plots', icon: ICONS.plot, module: 'apps/plot.js', vm: false, size: [560, 440] },
+  plot: { title: 'Plots', icon: ICONS.plot, module: 'apps/plot.js', vm: false, size: [560, 440], top: true, single: true },
   browser: { title: 'Browser', icon: ICONS.browser, vm: false, size: [820, 540], mount: mountBrowser },
   content: { title: 'Window', icon: ICONS.content, vm: false, size: [480, 320], mount: mountContent }
 };
@@ -143,6 +143,7 @@ class Win {
       const prev = windows.filter(v => v.floating && v.host.el === host.el && v.state === 'normal').sort((a, b) => b.el.style.zIndex - a.el.style.zIndex)[0];
       let cx = 0, cy = 0;
       if (t === 'anchor') { /* at the anchor */ }
+      else if (this.def.top) { cx = (box.w - ww) / 2; cy = (box.h - wh) / 4; } // upper centre, not over the last window
       else if (prev) { cx = prev.el.offsetLeft + 26; cy = prev.el.offsetTop + 26; }
       else if (t === 'desktop') { cx = l0 + 40; cy = 24; }
       else { cx = (box.w - ww) / 2; cy = (box.h - wh) / 2 - 40; }
@@ -561,9 +562,15 @@ function mountBrowser(win, opts) {
   bar.addEventListener('submit', e => { e.preventDefault(); go(input.value); });
   back.onclick = () => step(-1);
   fwd.onclick = () => step(1);
-  reload.onclick = () => { if (!notice.hidden) return; const s = hist[idx] || frame.src; frame.src = 'about:blank'; setTimeout(() => { frame.src = s; }, 30); };
+  const again = () => { if (!notice.hidden) return; const s = hist[idx] || frame.src; frame.src = 'about:blank'; setTimeout(() => { frame.src = s; }, 30); };
+  reload.onclick = again;
   go(opts.url);
-  return { navigate: go, back: () => step(-1), forward: () => step(1), focus() { if (controls) input.focus(); else (notice.hidden ? frame : notice.querySelector('a')).focus(); } };
+  const menus = {
+    File: () => [{ label: 'Open in New Tab', disabled: !hist[idx] || hist[idx] === 'about:blank', action: () => W.open(hist[idx], '_blank', 'noopener') }],
+    Go: () => [{ label: 'Back', disabled: idx <= 0, action: () => step(-1) }, { label: 'Forward', disabled: idx >= hist.length - 1, action: () => step(1) },
+      { label: 'Reload', action: again }].concat(controls ? ['-', { label: 'Open Location…', action: () => { input.focus(); input.select(); } }] : [])
+  };
+  return { navigate: go, back: () => step(-1), forward: () => step(1), menus, focus() { if (controls) input.focus(); else (notice.hidden ? frame : notice.querySelector('a')).focus(); } };
 }
 
 // == desktop
@@ -629,9 +636,10 @@ class Desktop {
     kids.forEach(k => { if (!k.classList.contains('qos-window')) extra.appendChild(k); });
     if (extra.firstChild) screen.appendChild(extra);
     if (o.menubar == null || yes(o.menubar)) {
-      this.menubar = h('div', 'qos-menubar', '<button type="button" class="qos-mb-logo" aria-label="About Quarto OS" title="About Quarto OS">' + LOGO + '</button><b class="qos-mb-app"></b>' +
+      this.menubar = h('div', 'qos-menubar', '<button type="button" class="qos-mb-logo" aria-label="About Quarto OS" title="About Quarto OS">' + LOGO + '</button><b class="qos-mb-app"></b><span class="qos-mb-menus"></span>' +
         '<span class="qos-mb-right"><span class="qos-mb-clock"></span></span>');
       this.menubar.querySelector('.qos-mb-logo').addEventListener('click', () => showAbout(this));
+      wireMenus(this);
       el.appendChild(this.menubar);
     } else el.classList.add('qos-nomenubar');
     el.appendChild(screen);
@@ -649,7 +657,7 @@ class Desktop {
   wins() { return windows.filter(w => w.desk === this && w.state !== 'closed'); }
 
   dock() {
-    const list = (this.opts.dock == null ? 'terminal,vscode,explorer,browser' : this.opts.dock).split(/[\s,]+/).filter(Boolean);
+    const list = this.dockList = (this.opts.dock == null ? 'terminal,vscode,explorer,browser' : this.opts.dock).split(/[\s,]+/).filter(Boolean);
     if (!list.length) { this.el.classList.add('qos-nodock'); return; }
     const dock = this.dockEl = h('div', 'qos-dock'), box = h('div', 'qos-dock-apps');
     this.minBox = h('div', 'qos-dock-min');
@@ -699,9 +707,54 @@ class Desktop {
   update() {
     const ws = this.wins(), f = focused && focused.desk === this && focused.state !== 'minimized' ? focused : null;
     Object.keys(this.items || {}).forEach(a => this.items[a].classList.toggle('qos-running', ws.some(w => w.app === a)));
-    if (this.menubar) this.menubar.querySelector('.qos-mb-app').textContent = f && f.app !== 'content' ? f.def.title : this.opts.title || 'Desktop';
+    if (this.menubar) {
+      this.menubar.querySelector('.qos-mb-app').textContent = f && f.app !== 'content' ? f.def.title : this.opts.title || 'Desktop';
+      const ms = this.menus = menusFor(this, f), key = ms.map(m => m[0]).join();
+      if (key !== this.menuKey) {
+        this.menuKey = key;
+        this.menubar.querySelector('.qos-mb-menus').replaceChildren(...ms.map(([name]) => { const b = btn('qos-mb-menu', esc(name)); b.dataset.menu = name; return b; }));
+      }
+    }
     if (this.dockEl) this.dockEl.classList.toggle('qos-has-min', this.minBox.children.length > 0);
   }
+}
+
+// == menubar menus: File and Window for every window, plus the menus its app offers
+// (an app instance's `menus`: {Name: () => items}, items as apps/common.js showMenu takes them).
+// The menus themselves are drawn by apps/common.js, loaded on the first click.
+const NEW_IN = a => apps[a] && a !== 'content' && !apps[a].single;
+function menusFor(desk, w) {
+  const switchTo = () => desk.wins().map(x => ({ label: x.title || x.def.title, action: () => x.state === 'minimized' ? x.restore() : x.focus() }));
+  const fresh = (a, label) => ({ label, action: () => open(a, { target: desk.el }) });
+  if (!w) return [['File', () => (desk.dockList || []).filter(NEW_IN).map(a => fresh(a, 'New ' + apps[a].title + ' Window'))], ['Window', switchTo]];
+  const own = (w.instance && w.instance.menus) || {};
+  return [
+    ['File', () => [NEW_IN(w.app) && fresh(w.app, 'New Window'), '-', ...(own.File ? own.File() : []), '-', { label: 'Close Window', action: () => w.close() }]],
+    ...Object.keys(own).filter(k => k !== 'File').map(k => [k, own[k]]),
+    ['Window', () => [{ label: 'Minimize', action: () => w.minimize() }, { label: w.state === 'maximized' ? 'Unzoom' : 'Zoom', action: () => w.maximize() }, '-', ...switchTo()]]
+  ];
+}
+let menuLib = null, menuOpen = null, menuWas;
+function wireMenus(desk) {
+  const box = desk.menubar.querySelector('.qos-mb-menus');
+  const show = b => {
+    const m = (desk.menus || []).find(x => x[0] === b.dataset.menu);
+    if (!m) return;
+    menuLib = menuLib || import(baseUrl + 'apps/common.js').then(c => c.loadAppCSS(QOS).then(() => c));
+    menuLib.then(c => {
+      const r = b.getBoundingClientRect();
+      b.classList.add('qos-mb-open');
+      const el = c.showMenu(r.left, r.bottom + 1, m[1](), { dark: desk.el.classList.contains('qos-desk-dark') });
+      menuOpen = { b, el };
+      new MutationObserver((_, o) => { if (!el.isConnected) { b.classList.remove('qos-mb-open'); o.disconnect(); } }).observe(el.parentNode, { childList: true });
+    }).catch(err => warn('menu: ' + err.message));
+  };
+  const isOpen = () => menuOpen && menuOpen.el.isConnected;
+  // an open menu closes on any pointerdown outside it: a click on its own title then only closes it
+  if (menuWas === undefined) W.addEventListener('pointerdown', () => { menuWas = isOpen() ? menuOpen.b : null; }, true);
+  menuWas = null;
+  box.addEventListener('click', e => { const b = e.target.closest('.qos-mb-menu'); if (b && menuWas !== b) show(b); menuWas = null; });
+  box.addEventListener('pointerover', e => { const b = e.target.closest('.qos-mb-menu'); if (b && isOpen() && menuOpen.b !== b && box.contains(menuOpen.b)) show(b); });
 }
 
 let clock = 0;
@@ -987,25 +1040,19 @@ function addPlot(v, p) {
     showPlots();
   }, err => warn('plot: ' + err.message));
 }
-// the most recent plot window on the page, else one that opens next to where you work
+// the most recent plot window on the page (brought back and focused if it was put away),
+// else a new one in the upper centre of where you work, which takes the focus
 function showPlots() {
-  const prev = alive(focused) ? focused : null;
-  const keep = () => { if (prev && alive(prev) && focused !== prev) prev.focus(); };
   const mine = windows.filter(w => w.app === 'plot' && (w.state !== 'closed' || w.closedBar));
   const w = recent(mine) || mine[0];
   if (w) {
-    if (w.state === 'minimized' || w.state === 'collapsed' || w.closedBar) { w.restore(); keep(); }
+    if (w.state === 'minimized' || w.state === 'collapsed' || w.closedBar) w.restore();
     w.mount();
     return;
   }
   if (plotWin) return;
-  const near = prev || recent(windows.filter(x => x.def.vm && x.state !== 'closed'));
-  const host = hostFor(null, near ? near.el : null), opts = { origin: near ? near.el : null };
-  if (host.type === 'overlay') { // top right, out of the way
-    const [ww] = apps.plot.size, wd = Math.min(ww, innerWidth - 24);
-    Object.assign(opts, { x: Math.max(0, innerWidth - wd - 16), y: 16, width: wd });
-  }
-  plotWin = open('plot', opts).then(keep).finally(() => { plotWin = null; });
+  const near = alive(focused) ? focused : recent(windows.filter(x => x.def.vm && x.state !== 'closed'));
+  plotWin = open('plot', { origin: near ? near.el : null }).finally(() => { plotWin = null; });
 }
 
 // == init

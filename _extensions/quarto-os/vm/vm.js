@@ -6,7 +6,7 @@ import { ASSET_BASE } from '../apps/versions.js';
 import * as plots from './plots.js';
 
 const HOME = '/home/user';
-const ACTIVITY_DEBOUNCE = 300, ACTIVITY_MAX_WAIT = 1000, WATCH_POLL_MS = 3000;
+const ACTIVITY_DEBOUNCE = 300, ACTIVITY_MAX_WAIT = 1000, WATCH_POLL_MS = 3000, LOAD_POLL_MS = 200;
 const SIGNALS = { 1: 'SIGHUP', 2: 'SIGINT', 9: 'SIGKILL', 15: 'SIGTERM' };
 const TYPES = { 'regular file': 'file', 'regular empty file': 'file', directory: 'dir', 'symbolic link': 'link' };
 const ERRORS = [[/No such file/, 'ENOENT'], [/Not a directory/, 'ENOTDIR'], [/Is a directory/, 'EISDIR'],
@@ -93,7 +93,7 @@ class VM {
     this.home = HOME;
     this.status = '';
     this.isReady = false;
-    this._listeners = { status: new Set(), activity: new Set(), plot: new Set() };
+    this._listeners = { status: new Set(), activity: new Set(), plot: new Set(), load: new Set() };
     this._act = { timer: 0, first: 0, last: 0 };
     this._watches = new Map();
     this.ready = this._boot().then(
@@ -104,7 +104,12 @@ class VM {
 
   // --- events -------------------------------------------------------------
 
-  /** on('status', cb(msg)) | on('activity', cb()) | on('plot', cb({id, lang, scale, type, data})). Returns an unsubscribe function. */
+  /**
+   * on('status', cb(msg)) | on('activity', cb()) | on('plot', cb({id, lang, scale, type, data}))
+   * | on('load', cb({bytes, ms} | null)): the guest is reading files of its image that are not
+   * downloaded yet (a program's first run), with the bytes and time so far; null once that is over.
+   * Returns an unsubscribe function.
+   */
   on(evt, cb) {
     const set = this._listeners[evt];
     if (!set) throw new Error(`Unknown VM event "${evt}"`);
@@ -156,6 +161,9 @@ class VM {
       get(asset('manifest.json'), { cache: 'no-cache' }).then((r) => r.json()),
       this.config.nix ? import('./nix.js') : null,
     ]);
+    // The guest image, read lazily over HTTP: its fetch counters tell when a program loads (see _watchLoads).
+    const distro = uk.openDistroDisk ? uk.openDistroDisk(asset(manifest.image)) : asset(manifest.image);
+    Promise.resolve(distro).catch(() => {});
     const support = await uk.checkSupport();
     if (!support.ok) throw new Error(`This browser cannot run the Linux VM (${support.problems.join('; ')}); use Chrome or Edge 137+, Firefox 153+ or Safari 27+`);
     const { network, persist, cacheId } = this.config;
@@ -177,7 +185,7 @@ class VM {
     }
     this._setStatus('Booting Linux…');
     this._k = await uk.createKernel({
-      kernel: await kernel, distro: asset(manifest.image), memoryMiB: this.config.memory, disks, net,
+      kernel: await kernel, distro: await distro, memoryMiB: this.config.memory, disks, net,
       log: (m) => console.debug('[quarto-os vm]', m),
     });
     this._k.exited.then((e) => { if (this.isReady) this._setStatus(`Linux stopped (${e.reason || e.kind || 'exit'})`); });
@@ -190,7 +198,30 @@ class VM {
     this._k.exec('/bin/sh', ['-c', 'cd /tmp && git init -q .qos-warm && git -C .qos-warm status; rm -rf .qos-warm']).catch(() => {});
     await this._installPackages(nix);
     await this._runSetup();
+    this._watchLoads(await distro);
     if (persist) addEventListener('pagehide', () => this.save());
+  }
+
+  // Emits 'load' while reads of the guest wait for parts of the image to download: a program's
+  // first run (the prefetch at boot and the background download after it don't count).
+  _watchLoads(disk) {
+    const base = disk && disk.inner && disk.inner.base;
+    if (!disk || typeof disk !== 'object' || !disk.stats) return;
+    const reads = (s) => s.lazyRequests + s.aheadRequests;
+    const fetched = (s) => s.bytes - s.prefetchBytes - s.backgroundBytes;
+    let r0 = reads(disk.stats), b0 = fetched(disk.stats), start = 0, from = 0, quiet = 0;
+    const emit = (v) => { for (const cb of this._listeners.load) safe(cb, v); };
+    setInterval(() => {
+      const s = disk.stats, r = reads(s), b = fetched(s);
+      // a read still in flight counts too, unless a prefetch tier is downloading (its chunks are pending as well)
+      const waiting = base && base.pending && base.pending.size > 0 && s.prefetchState !== 'running' && s.backgroundState !== 'running';
+      if (r !== r0 || b !== b0 || (start && waiting)) {
+        if (!start) { start = performance.now(); from = b0; }
+        quiet = 0;
+        emit({ bytes: b - from, ms: performance.now() - start });
+      } else if (start && ++quiet >= 3) { start = 0; emit(null); }
+      r0 = r; b0 = b;
+    }, LOAD_POLL_MS);
   }
 
   async _installPackages(nix) {

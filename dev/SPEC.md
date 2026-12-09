@@ -101,6 +101,9 @@ Paths may start with `~` (= VM home, `/home/user`).
 `height` default `480px`; `dock` default `terminal,vscode,explorer,browser`;
 `menubar` default `true`; `title` = app name shown in the menubar; `shortcuts`
 `left` (default) / `right` = side of the shortcut icon column.
+The menubar shows the focused window's menus: File (New Window, except for Plots;
+Close Window), the app's own menus (`instance.menus`) and Window (Minimize, Zoom, the
+desktop's windows); with no window focused, File offers a new window of each dock app.
 Nested `.os-window`s become floating windows inside the desktop.
 
 ### Launchers, links, shortcuts and run snippets
@@ -217,6 +220,9 @@ export async function mount(win, opts, os) {
   return {           // instance (all optional)
     focus() {}, dispose() {},
     run(text) {},    // terminal only: type text + "\r" once the shell is ready
+    menus: {         // menubar menus: {Name: () => [{label, kbd, disabled, action} | '-']}
+      Edit: () => [],  // a File menu is merged into the core's File menu
+    },
   };
 }
 ```
@@ -234,6 +240,8 @@ vm.ready                    // Promise resolved when the guest answers
 vm.home                     // "/home/user"
 vm.on('status', cb)         // boot progress strings, e.g. "Booting Linux…"
 vm.on('activity', cb)       // debounced after terminal output/exec, used to refresh views
+vm.on('load', cb)           // {bytes, ms} while a program's files download from the image on first
+                            // use (terminals show a "Loading …" badge after 400 ms); null once done
 vm.openSession({cols, rows, cwd, cmd, env}) → Promise<Session>   // pty running bash -l (or cmd)
   session.write(str | Uint8Array); session.resize(cols, rows)
   session.onData(cb /* Uint8Array */); session.onExit(cb /* code */); session.close()

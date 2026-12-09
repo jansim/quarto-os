@@ -1,7 +1,7 @@
 // Quarto OS — Terminal app (xterm.js 6 + a pty session in the shared Linux VM).
 // Exports mount() (app contract) and createTerminal() (reused by the VS Code panel).
 
-import { h, loadAppCSS, loadCSS, mountRoot, listen, errMsg, onResize, isMac, copyText } from './common.js';
+import { h, loadAppCSS, loadCSS, mountRoot, listen, errMsg, onResize, isMac, copyText, fmtSize } from './common.js';
 
 const VENDOR = new URL('../vendor/xterm/', import.meta.url).href;
 const FONT = '"SF Mono", Menlo, Monaco, "Cascadia Mono", Consolas, "DejaVu Sans Mono", "Liberation Mono", "Ubuntu Mono", monospace';
@@ -122,7 +122,7 @@ export async function openXterm(el, opts = {}, os = window.QuartoOS) {
 
 /**
  * Create a terminal inside `el` (which must have a size). Options:
- *   cwd, run, cmd, env, fontSize, termTheme ('dark'|'light'), xtermTheme (overrides), onTitle(title), onExit(code), autoStart (default true)
+ *   cwd, run, cmd, env, program (named while it first loads), fontSize, termTheme ('dark'|'light'), xtermTheme (overrides), onTitle(title), onExit(code), autoStart (default true)
  * Returns {term, run, write, focus, fit, restart, dispose, get ready}.
  */
 export async function createTerminal(el, opts = {}, os = window.QuartoOS) {
@@ -139,8 +139,28 @@ export async function createTerminal(el, opts = {}, os = window.QuartoOS) {
   // ---------- input
   term.onData(d => {
     if (state === 'exited') { restart(); return; }
-    if (session) session.write(d);
+    if (session) { session.write(d); typed(d); }
   });
+
+  // ---------- a program's first run: its files download from the guest image, which can take
+  // a few seconds with no output, so a badge says what is going on (see the VM's 'load' event)
+  let line = '', program = opts.program || '', sentAt = 0, badge = null;
+  const cmdName = t => { const m = /^\s*(?:sudo\s+|\w+=\S*\s+)*([\w.+-]+)/.exec(t); return m ? m[1] : ''; };
+  function typed(d) {
+    if (/\r/.test(d)) { sentAt = performance.now(); if (!opts.program) program = cmdName(line + d.split('\r')[0]); line = ''; }
+    else if (d === '\x7f') line = line.slice(0, -1);
+    else if (/^[\x20-\x7e]+$/.test(d)) line += d;
+    else line = '\0'; // edited with keys this can't follow (history, cursor moves): no name
+  }
+  function onLoad(v) {
+    if (disposed) return;
+    // only in a terminal that just ran something, and only for loads that take a moment
+    const show = v && session && v.ms >= 400 && performance.now() - sentAt < 20000;
+    if (!show) { if (badge) { badge.remove(); badge = null; } return; }
+    if (!badge) x.host.append(badge = h('div.qos-term-loading', { role: 'status' }, h('span.qos-term-spin'), h('span')));
+    const name = /^[\w.+-]+$/.test(program) ? program : 'program';
+    badge.lastChild.textContent = `Loading ${name}${v.bytes > 0 ? ` · ${fmtSize(v.bytes)}` : ''}…`;
+  }
   term.onBinary(d => {
     if (!session) return;
     const b = new Uint8Array(d.length);
@@ -152,7 +172,11 @@ export async function createTerminal(el, opts = {}, os = window.QuartoOS) {
   function flush() {
     if (!ready || !session) return;
     const q = queue; queue = [];
-    for (const t of q) session.write(t.replace(/\r?\n/g, '\r').replace(/\r+$/, '') + '\r');
+    for (const t of q) {
+      session.write(t.replace(/\r?\n/g, '\r').replace(/\r+$/, '') + '\r');
+      sentAt = performance.now();
+      if (!opts.program) program = cmdName(t.split('\n').pop());
+    }
   }
   // The shell is "ready" once it printed something that looks like a prompt and then went quiet
   // (typing earlier makes the tty echo the text before readline redraws it).
@@ -220,6 +244,7 @@ export async function createTerminal(el, opts = {}, os = window.QuartoOS) {
         await vm.ready;
       } else vm = await vmP;
       stopBootLog(true);
+      if (!disposed) try { offs.push(listen(vm, 'load', onLoad)); } catch (e) { /* a VM without the event */ }
     } catch (e) {
       stopBootLog(false);
       state = 'failed';
@@ -233,6 +258,7 @@ export async function createTerminal(el, opts = {}, os = window.QuartoOS) {
     if (disposed) return;
     state = 'starting';
     ready = false; gotData = false; tail = '';
+    sentAt = performance.now(); // a console's interpreter starts with the session
     fit();
     const base = { cols: term.cols, rows: term.rows, env: { TERM: 'xterm-256color', COLORTERM: 'truecolor', ...(opts.env || {}) } };
     if (opts.cmd) base.cmd = opts.cmd;
@@ -313,10 +339,21 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
   const onChrome = e => { if (!root.contains(e.target) && !(e.target.closest && e.target.closest('button'))) setTimeout(() => t.focus()); };
   win.el.addEventListener('pointerup', onChrome);
   const offResize = listen(win, 'resize', () => t.fit());
+  const term = t.term, then = f => () => { f(); t.focus(); };
   return {
     focus: () => t.focus(),
     run: text => t.run(text),
     terminal: t,
+    menus: {
+      Edit: () => [
+        { label: 'Copy', disabled: !term.hasSelection(), action: then(() => copyText(term.getSelection())) },
+        { label: 'Paste', disabled: !(navigator.clipboard && navigator.clipboard.readText),
+          action: () => navigator.clipboard.readText().then(x => { term.paste(x); t.focus(); }, () => {}) },
+        { label: 'Select All', action: then(() => term.selectAll()) },
+        '-',
+        { label: 'Clear Scrollback', action: then(() => term.clear()) },
+      ],
+    },
     dispose() { offResize(); win.el.removeEventListener('pointerup', onChrome); t.dispose(); },
   };
 }
