@@ -1,4 +1,4 @@
-// Quarto OS — helpers shared by the apps (terminal, explorer, vscode).
+// Quarto OS — helpers shared by the apps (terminal, explorer, code).
 // Lazy-loaded together with the apps; never loaded on pages without apps.
 
 export const CSS_URL = new URL('apps.css', import.meta.url).href;
@@ -191,7 +191,7 @@ export const ICONS = {
   dot: S(16, '<circle cx="8" cy="8" r="3.6" fill="currentColor" stroke="none"/>'),
   check: S(16, '<path d="m3 8.5 3 3 7-7"/>'),
   plus: S(16, '<path d="M8 3v10M3 8h10"/>'),
-  // VS Code layout controls: filled region = part shown, outline only = hidden
+  // Code layout controls: filled region = part shown, outline only = hidden
   layoutSidebar: S(16, '<rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M2 3h4v10H2z" fill="currentColor" stroke="none"/><path d="M6 2.5v11"/>'),
   layoutSidebarOff: S(16, '<rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M6 2.5v11"/>'),
   layoutPanel: S(16, '<rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M2 9h12v4H2z" fill="currentColor" stroke="none"/><path d="M1.5 9h13"/>'),

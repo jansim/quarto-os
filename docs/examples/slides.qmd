@@ -137,7 +137,7 @@ Watch `.git` appear in the Explorer after `git init`.
 as many as you want, all on one VM.
 :::
 
-::: {.os-window app="vscode" title="demo — VS Code" x=460 y=60 width=720 height=380 folder="~/demo" open="hello.py"}
+::: {.os-window app="code" title="demo — Code" x=460 y=60 width=720 height=380 folder="~/demo" open="hello.py"}
 :::
 
 :::
@@ -148,13 +148,13 @@ Each button opens a **new** floating window on *this* slide:
 
 ::: {.launch-row}
 [Terminal]{.os-launch app="terminal" cwd="~/demo" x=60 y=250 width=560 height=320}
-[VS Code]{.os-launch app="vscode" folder="~/demo" open="README.md" x=380 y=220 width=760 height=420}
+[Code]{.os-launch app="code" folder="~/demo" open="README.md" x=380 y=220 width=760 height=420}
 [Explorer]{.os-launch app="explorer" path="~/demo" x=700 y=260 width=480 height=320}
 :::
 
 ```markdown
 [Terminal]{.os-launch app="terminal" cwd="~/demo"}
-[VS Code]{.os-launch app="vscode" folder="~/demo" open="README.md"}
+[Code]{.os-launch app="code" folder="~/demo" open="README.md"}
 [Explorer]{.os-launch app="explorer" path="~/demo"}
 ```
 

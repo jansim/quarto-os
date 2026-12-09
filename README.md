@@ -1,18 +1,18 @@
 # Quarto OS
 
 A [Quarto](https://quarto.org) extension that renders **macOS-style windows**, a **fake
-desktop** and a **real Linux VM** — terminal, VS Code-like editor, Finder-like file
+desktop** and a **real Linux VM** — terminal, Code editor, Finder-like file
 explorer — inside HTML documents, websites and reveal.js slides. Built for teaching:
 show `git` in a terminal next to an explorer that displays `.git` and an editor with
 source control, all running in the reader's browser.
 
 **Try it: <https://jansim.github.io/quarto-os/>** (a desktop in your browser) · **Docs: <https://jansim.github.io/quarto-os/docs/>**
 
-![Quarto OS: windows, a terminal, VS Code and an explorer on one page](docs/examples/assets/screenshot.png)
+![Quarto OS: windows, a terminal, Code and an explorer on one page](docs/examples/assets/screenshot.png)
 
 - **Content windows** around any Markdown: images, video, code, callouts — inline,
   side by side, or floating and draggable; light and dark chrome.
-- **Apps on a real VM**: `terminal`, `vscode`, `explorer` (and `browser`), all backed by
+- **Apps on a real VM**: `terminal`, `code`, `explorer` (and `browser`), all backed by
   one Linux VM per page, powered by [unkernel](https://github.com/pithings/unkernel): a
   real Linux kernel compiled to WebAssembly. `git` is ready at once; other commands
   install on first use. No server needed.
@@ -58,10 +58,10 @@ Click to run: `python3 --version`{.os-run target="shell"}
 
 `hist(rnorm(100))`{.r .os-run}
 
-{{< os vscode folder="~/repo" open="README.md" >}}
+{{< os code folder="~/repo" open="README.md" >}}
 {{< os explorer path="~" >}}
 
-::: {#desk .os-desktop height="520px" dock="terminal,vscode,explorer"}
+::: {#desk .os-desktop height="520px" dock="terminal,code,explorer"}
 ::: {.os-window app="terminal" x=40 y=40 width=520 height=300}
 :::
 :::
@@ -79,7 +79,7 @@ Click to run: `python3 --version`{.os-run target="shell"}
 
 | Attribute | Meaning |
 |---|---|
-| `app` | `content` (default), `terminal`, `vscode`, `explorer`, `browser`, `r`, `python` |
+| `app` | `content` (default), `terminal`, `code`, `explorer`, `browser`, `r`, `python` |
 | `title` | Title bar text |
 | `width`, `height` | CSS lengths; bare numbers are px |
 | `x`, `y` | Position when floating (desktop, slide, or `float=true`): px or a CSS length (`40%`) |
@@ -88,14 +88,14 @@ Click to run: `python3 --version`{.os-run target="shell"}
 | `theme` | `light` / `dark` chrome |
 | `state` | `normal` / `minimized` / `maximized` (desktop only) |
 | terminal | `cwd`, `run` (command typed once the shell is ready; `;`-separated ok) |
-| vscode | `folder` (workspace root; none → no folder open), `open` (comma-separated files) |
+| code | `folder` (workspace root; none → no folder open), `open` (comma-separated files) |
 | explorer | `path` (start directory), `hidden` (show dotfiles, default `true`) |
 | browser | `url`, `controls` (`false` hides back/forward, reload and the address bar; default `true`) |
 | r, python | `cwd`, `run` (code typed once the console is ready) |
 | plot | none: a Plots window on the page gets the plots instead of one that opens by itself |
 
 Desktops (`.os-desktop`) take `height` (default `480px`), `dock` (default
-`terminal,vscode,explorer,browser`), `menubar` (default `true`), `title`, `wallpaper` and
+`terminal,code,explorer,browser`), `menubar` (default `true`), `title`, `wallpaper` and
 `shortcuts` (`left` or `right`) and `folder` (e.g. `~/Desktop`: once the VM runs, the
 desktop's shortcuts become files there and the two stay in step both ways).
 
@@ -106,7 +106,7 @@ app; they take any window attribute, plus:
 
 | Attribute | Meaning |
 |---|---|
-| `app` | Defaults from what is given: `file` → `vscode`, a link target or `url` → `browser`, `path` → `explorer`, else `terminal` |
+| `app` | Defaults from what is given: `file` → `code`, a link target or `url` → `browser`, `path` → `explorer`, else `terminal` |
 | `file` | A file of the VM to open in the editor (its folder becomes the workspace) |
 | `window` | Id of a window to reuse: a browser goes to the link, the editor opens the file; if it isn't open, a new window gets this id |
 | `target` | Desktop to open on |

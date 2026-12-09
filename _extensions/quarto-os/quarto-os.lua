@@ -15,8 +15,8 @@
 ]]
 
 local VERSION = "0.3.1"
-local VM_APPS = { terminal = true, vscode = true, explorer = true, r = true, python = true }
-local DEFAULT_DOCK = "terminal,vscode,explorer,browser"
+local VM_APPS = { terminal = true, code = true, explorer = true, r = true, python = true }
+local DEFAULT_DOCK = "terminal,code,explorer,browser"
 
 -- shortcode and filter are loaded in separate environments of the same Lua state
 -- (shared through package.loaded, `_G` is not visible to shortcode files)
@@ -349,7 +349,7 @@ local function Div(el)
 end
 
 -- Launchers, links and desktop shortcuts: three looks for one thing, a control that
--- opens an app. `app` defaults from what is given: `file` -> vscode, a link's URL or
+-- opens an app. `app` defaults from what is given: `file` -> code, a link's URL or
 -- `url` -> browser, `path` -> explorer, else terminal.
 local LAUNCH = { ["os-launch"] = "qos-launch", ["os-link"] = "qos-link", ["os-shortcut"] = "qos-shortcut" }
 
@@ -360,7 +360,7 @@ end
 local function launch_opts(attributes, href)
   local opts = attr_table(attributes)
   if not opts.app then
-    if opts.file then opts.app = "vscode"
+    if opts.file then opts.app = "code"
     elseif href or opts.url then opts.app = "browser"
     elseif opts.path then opts.app = "explorer"
     else opts.app = "terminal" end

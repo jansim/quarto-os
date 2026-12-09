@@ -22,7 +22,7 @@ terminals on a page share **one** VM.
 ## What's in this VM?
 The guest is Alpine Linux with `bash`, `git`, `python3` and the BusyBox command-line
 utilities. Type a command that is missing, such as `htop` or `jq`, and the terminal
-offers to install it from nixpkgs (see `vm.packages` and `vm.nix`). The VS Code
+offers to install it from nixpkgs (see `vm.packages` and `vm.nix`). The Code
 window provides a text editor. The user is `user` with the home directory `/home/user`
 (`~`) and can use `sudo`. This page's front matter prepares a `~/playground` folder with
 two files using `quarto-os: vm: setup:`.

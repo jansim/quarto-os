@@ -13,7 +13,7 @@ project:
 
 website:
   title: "Quarto OS"
-  description: "macOS-style windows, a fake desktop and a real Linux VM (terminal, VS Code, file explorer) for Quarto documents, websites and slides."
+  description: "macOS-style windows, a fake desktop and a real Linux VM (terminal, Code, file explorer) for Quarto documents, websites and slides."
   site-url: https://jansim.github.io/quarto-os/
   repo-url: https://github.com/jansim/quarto-os
   favicon: docs/examples/assets/favicon.svg

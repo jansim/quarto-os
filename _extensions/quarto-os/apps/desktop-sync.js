@@ -13,7 +13,7 @@
 import { shq, join, dirname, expandHome, showMenu, loadAppCSS } from './common.js';
 
 const ENTRY = /\.(desktop|url)$/i;
-const EXEC = { terminal: 'bash', r: 'R', python: 'python3', vscode: 'code', explorer: 'files', browser: 'xdg-open', plot: 'true', content: 'true' };
+const EXEC = { terminal: 'bash', r: 'R', python: 'python3', code: 'code', explorer: 'files', browser: 'xdg-open', plot: 'true', content: 'true' };
 const fname = s => String(s).replace(/[/\0\n\r]/g, '-').trim() || 'Untitled';
 const oneLine = s => String(s).replace(/[\r\n]+/g, ' ');
 const hash = s => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193); return (h >>> 0).toString(16); };
@@ -65,7 +65,7 @@ export async function sync(desk, vm, os) {
   const plan = el => {
     if (el.qosFolder) return { name: fname(el.qosFolder.title), dir: true };
     const o = ui.launchOpts(el), label = labelOf(el);
-    if (o.file != null && o.app === 'vscode') {
+    if (o.file != null && o.app === 'code') {
       const f = String(o.open || o.file);
       return { name: fname(label), target: /^[~/]/.test(f) ? ex(f) : join(ex(o.folder || '~'), f) };
     }
@@ -110,7 +110,7 @@ export async function sync(desk, vm, os) {
     let target = path;
     if (e.type === 'link') target = ((await vm.exec(`readlink -f -- ${shq(path)}`).catch(() => null)) || {}).output?.trim() || path;
     if (type === 'dir') return ui.makeShortcut({ app: 'explorer', path: target }, e.name);
-    if (type === 'file') return ui.makeShortcut({ app: 'vscode', file: target }, e.name);
+    if (type === 'file') return ui.makeShortcut({ app: 'code', file: target }, e.name);
     return null;
   };
   const apply = async (v, entries) => {

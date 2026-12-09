@@ -2,7 +2,7 @@
 title: "Git from zero"
 aliases:
   - /examples/git-lesson.html
-subtitle: "An interactive lesson: a terminal, a file explorer and VS Code side by side — all on one Linux machine running in your browser."
+subtitle: "An interactive lesson: a terminal, a file explorer and Code side by side — all on one Linux machine running in your browser."
 page-layout: full
 toc: false
 quarto-os:
@@ -61,7 +61,7 @@ The workspace on the right is three windows in a CSS grid (sticky while you scro
 and each step uses run snippets like `` `git status`{.os-run target="git"} ``:
 
 ```markdown
-::: {#code .os-window app="vscode" folder="~/project" open="pancakes.md"}
+::: {#code .os-window app="code" folder="~/project" open="pancakes.md"}
 :::
 ::: {#files .os-window app="explorer" path="~/project"}
 :::
@@ -74,7 +74,7 @@ and each step uses run snippets like `` `git status`{.os-run target="git"} ``:
 
 On the right you have three windows, all looking at the **same** Linux machine:
 
-- **VS Code** — an editor with the project's files.
+- **Code** — an editor with the project's files.
 - **Explorer** — the folder `~/project`, *including hidden files*.
 - **Terminal** — a `bash` shell in `~/project`. This is where we type git commands.
 
@@ -113,7 +113,7 @@ Have a peek inside — what's on the current branch?
 `git status`{.os-run target="git"}
 
 ::: {.look}
-Both files are **untracked**: git sees them, but doesn't manage them yet. In VS Code,
+Both files are **untracked**: git sees them, but doesn't manage them yet. In Code,
 open the **Source Control** view (the branch icon on the left): the files are marked
 **U** for untracked.
 :::
@@ -149,12 +149,12 @@ git log
 ::: {.look}
 The commit has an id (a long hash), an author — the name from the setup — and a date.
 Open `.git/objects` in the Explorer: git stored your files there, compressed. The
-Source Control view in VS Code is empty again: nothing has changed since the commit.
+Source Control view in Code is empty again: nothing has changed since the commit.
 :::
 
 ## 6 · Change something
 
-Our pancakes need more sugar. Edit `pancakes.md` in **VS Code** — change `1 tbsp sugar`
+Our pancakes need more sugar. Edit `pancakes.md` in **Code** — change `1 tbsp sugar`
 to `2 tbsp sugar` and save with <kbd>Ctrl</kbd>+<kbd>S</kbd> — or let `sed` do it:
 
 ```{.bash .os-run target="git"}
@@ -166,7 +166,7 @@ Now ask git what changed:
 `git status`{.os-run target="git"} · `git diff`{.os-run target="git"}
 
 ::: {.look}
-`git diff` shows the old line with `-` and the new one with `+`. VS Code marks
+`git diff` shows the old line with `-` and the new one with `+`. Code marks
 `pancakes.md` with **M** (modified) — click it in the Source Control view to see the
 same diff side by side.
 :::
@@ -200,7 +200,7 @@ git commit -m "Add waffle recipe"
 `git checkout main`{.os-run target="git"}
 
 ::: {.look}
-**`waffles.md` disappears** from the Explorer and from VS Code! It isn't lost: it lives
+**`waffles.md` disappears** from the Explorer and from Code! It isn't lost: it lives
 in the `waffles` branch. Checking out a branch makes the working tree look like that
 branch's latest commit.
 :::
@@ -235,7 +235,7 @@ git merge oat-milk
 ```
 
 ::: {.look}
-`CONFLICT (content)`. Open `pancakes.md` in VS Code: git wrote **both** versions into
+`CONFLICT (content)`. Open `pancakes.md` in Code: git wrote **both** versions into
 the file between `<<<<<<<`, `=======` and `>>>>>>>` markers. Decide what the recipe
 should say (`250 ml oat milk`?), delete the markers and save.
 :::
@@ -262,7 +262,7 @@ You used `init`, `status`, `add`, `commit`, `log`, `diff`, `branch`, `checkout` 
 ::::: {.lesson-workspace}
 
 :::: {.ws-wide}
-::: {#code .os-window app="vscode" title="project — VS Code" folder="~/project" open="pancakes.md" height="41vh"}
+::: {#code .os-window app="code" title="project — Code" folder="~/project" open="pancakes.md" height="41vh"}
 :::
 ::::
 

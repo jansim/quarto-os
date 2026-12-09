@@ -1,5 +1,5 @@
 // Quarto OS — Terminal app (xterm.js 6 + a pty session in the shared Linux VM).
-// Exports mount() (app contract) and createTerminal() (reused by the VS Code panel).
+// Exports mount() (app contract) and createTerminal() (reused by the Code panel).
 
 import { h, loadAppCSS, loadCSS, mountRoot, listen, errMsg, onResize, isMac, copyText, fmtSize } from './common.js';
 
@@ -98,7 +98,7 @@ export async function openXterm(el, opts = {}, os = window.QuartoOS) {
   term.attachCustomKeyEventHandler(e => {
     if (e.type !== 'keydown') return true;
     const ctrl = e.ctrlKey && !e.metaKey && !e.altKey;
-    if (ctrl && e.code === 'Backquote') return false;                       // VS Code panel toggle
+    if (ctrl && e.code === 'Backquote') return false;                       // Code panel toggle
     if (ctrl && e.shiftKey && e.code === 'KeyC') { if (term.hasSelection()) copyText(term.getSelection()); e.preventDefault(); return false; }
     if (ctrl && e.shiftKey && e.code === 'KeyV') return false;               // browser paste → xterm paste handler
     if (!isMac && ctrl && !e.shiftKey && e.code === 'KeyC' && term.hasSelection()) {

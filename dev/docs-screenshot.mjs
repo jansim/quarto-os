@@ -1,5 +1,5 @@
 // Regenerates docs/examples/assets/screenshot.png (used by README.md): the git lesson
-// after a few steps, with VS Code's Source Control view open.
+// after a few steps, with Code's Source Control view open.
 // Usage: node dev/server.mjs _site 8204 &   then   node dev/docs-screenshot.mjs [baseUrl]
 import { chromium } from '/opt/node22/lib/node_modules/playwright/index.mjs';
 import path from 'node:path';

@@ -11,7 +11,7 @@ const baseUrl = new URL('../_extensions/quarto-os/', location.href).href;
 const APPS = {
   terminal: { title: 'Terminal', size: [620, 380], vm: true },
   explorer: { title: 'Files', size: [720, 440], vm: true },
-  vscode: { title: 'VS Code', size: [900, 560], vm: true },
+  code: { title: 'Code', size: [900, 560], vm: true },
 };
 
 class Win {

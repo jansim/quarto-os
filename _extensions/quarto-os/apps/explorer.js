@@ -354,15 +354,15 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
 
   function sameContainer(w) { return w.el && win.el && w.el.parentElement === win.el.parentElement; }
   function openInCode(path, isDir) {
-    const wins = (os.windows || []).filter(w => w !== win && w.app === 'vscode' && w.instance && sameContainer(w));
+    const wins = (os.windows || []).filter(w => w !== win && w.app === 'code' && w.instance && sameContainer(w));
     if (!isDir) {
       const w = wins.find(x => x.instance.folder && isInside(path, x.instance.folder) && typeof x.instance.openFile === 'function');
       if (w) { w.instance.openFile(path); try { w.focus(); } catch (e) { /* ignore */ } return; }
-      return openApp(os, win, 'vscode', { folder: dirname(path), open: basename(path) });
+      return openApp(os, win, 'code', { folder: dirname(path), open: basename(path) });
     }
     const w = wins.find(x => x.instance.folder === path);
     if (w) { try { w.focus(); } catch (e) { /* ignore */ } return; }
-    return openApp(os, win, 'vscode', { folder: path });
+    return openApp(os, win, 'code', { folder: path });
   }
   const openInTerminal = dir => openApp(os, win, 'terminal', { cwd: dir });
 
@@ -440,7 +440,7 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
       { label: 'Open', action: () => isDir ? go(path) : openEntry(en) },
       !isDir && { label: 'Quick Look', kbd: 'Space', action: () => quickLook(en) },
       '-',
-      { label: isDir ? 'Open Folder in VS Code' : 'Open in VS Code', action: () => openInCode(path, isDir) },
+      { label: isDir ? 'Open Folder in Code' : 'Open in Code', action: () => openInCode(path, isDir) },
       { label: isDir ? 'New Terminal at Folder' : 'Open in Terminal', action: () => openInTerminal(dir) },
       '-',
       dirname(path) === cwd && { label: 'Rename', kbd: 'F2', action: () => startRename(en.name) },
@@ -455,7 +455,7 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     { label: 'New Folder', kbd: isMac ? '⇧⌘N' : 'Ctrl+Shift+N', disabled: !cwd, action: () => newItem('dir') },
     '-',
     { label: 'Open in Terminal', disabled: !cwd, action: () => openInTerminal(cwd) },
-    { label: 'Open Folder in VS Code', disabled: !cwd, action: () => openInCode(cwd, true) },
+    { label: 'Open Folder in Code', disabled: !cwd, action: () => openInCode(cwd, true) },
   ];
   const viewItems = () => [
     { label: showHidden ? 'Hide Hidden Files' : 'Show Hidden Files', kbd: isMac ? '⇧⌘.' : 'Ctrl+Shift+.', action: () => { showHidden = !showHidden; render(); } },
@@ -488,7 +488,7 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
       h('div.qx-ql-bar', null,
         h('button.qx-ql-btn', { type: 'button', title: 'Close', html: ICONS.close, onclick: () => closeQL() }),
         h('div.qx-ql-title', { text: en.name }),
-        h('button.qx-ql-open', { type: 'button', onclick: () => { closeQL(); openInCode(path, false); } }, 'Open with VS Code')),
+        h('button.qx-ql-open', { type: 'button', onclick: () => { closeQL(); openInCode(path, false); } }, 'Open with Code')),
       bodyEl);
     const ov = h('div.qx-ql-overlay', { onclick: e => { if (e.target === ov) closeQL(); } }, box);
     box.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeQL(); } });
