@@ -51,6 +51,32 @@ await sh('install packages', `${repos}
   printf '[init]\n\tdefaultBranch = main\n[user]\n\tname = Student\n\temail = student@example.com\n' > /etc/gitconfig
   echo quarto-os-$(date -u +%Y%m%d%H%M%S) > /usr/lib/kw-image
   apk list -I 2>/dev/null | sort > /out/packages.txt`);
+// R: drop its message translations and the Tcl/Tk and X11 parts (no display in the page),
+// together with the libraries only they need; then check that what is left still links.
+await sh('slim R', `[ -d /usr/lib/R ] || exit 0
+  R=/usr/lib/R
+  rm -rf $R/library/translations $R/library/tcltk $R/modules/R_X11.so $R/modules/R_de.so
+  find $R/library -type d -name po -prune -exec rm -rf {} +
+  drop="tcl tk libxt libxmu libsm libice"
+  for p in $drop; do
+    apk info --no-network -e $p >/dev/null || continue
+    others=$(apk info --no-network -qr $p | sed "s/-[0-9][^-]*-r[0-9]*$//" | grep -vxF -e R $(printf -- '-e %s ' $drop) || true)
+    if [ -n "$others" ]; then echo "keeping $p (needed by $others)"; continue; fi
+    apk info --no-network -qL $p | sed -n 's|^usr/|/usr/|p' | while read -r f; do rm -f "$f"; done
+  done
+  rm -rf /usr/lib/tcl8* /usr/lib/tk8*
+  bad=$(for f in $R/bin/exec/R $R/lib/*.so $R/modules/*.so $R/library/*/libs/*.so; do
+    LD_LIBRARY_PATH=$R/lib ldd "$f" 2>&1 | grep -E "Error loading|=> not found" | sed "s|^|$f: |"; done)
+  [ -z "$bad" ] || { echo "$bad"; exit 1; }
+  # R's plots need fonts: without a font package, use the DejaVu fonts matplotlib brings along.
+  if ! ls /usr/share/fonts/*/* >/dev/null 2>&1; then
+    for d in /usr/lib/python3*/site-packages/matplotlib/mpl-data/fonts/ttf; do
+      [ -d "$d" ] && printf '<?xml version="1.0"?>\\n<fontconfig><dir>%s</dir></fontconfig>\\n' "$d" > /etc/fonts/conf.d/50-quarto-os-fonts.conf
+    done
+  fi
+  fc-cache -f >/dev/null 2>&1 || true
+  fc-match -f '%{family}' sans | grep -q . || { echo "no fonts for R's plots: add a font package, such as font-dejavu"; exit 1; }
+  Rscript -e 'png(tempfile(), type = "cairo"); plot(1); invisible(dev.off())'`);
 if (nix) {
   const { base, paths } = await nix;
   await writeFile(path.join(out, 'nix-base.tar'), base);

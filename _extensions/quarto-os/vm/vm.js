@@ -3,6 +3,7 @@
 // Terminals are guest ptys; file operations and exec() are guest programs.
 
 import { ASSET_BASE } from '../apps/versions.js';
+import * as plots from './plots.js';
 
 const HOME = '/home/user';
 const ACTIVITY_DEBOUNCE = 300, ACTIVITY_MAX_WAIT = 1000, WATCH_POLL_MS = 3000;
@@ -92,7 +93,7 @@ class VM {
     this.home = HOME;
     this.status = '';
     this.isReady = false;
-    this._listeners = { status: new Set(), activity: new Set() };
+    this._listeners = { status: new Set(), activity: new Set(), plot: new Set() };
     this._act = { timer: 0, first: 0, last: 0 };
     this._watches = new Map();
     this.ready = this._boot().then(
@@ -103,7 +104,7 @@ class VM {
 
   // --- events -------------------------------------------------------------
 
-  /** on('status', cb(msg)) | on('activity', cb()). Returns an unsubscribe function. */
+  /** on('status', cb(msg)) | on('activity', cb()) | on('plot', cb({id, lang, scale, type, data})). Returns an unsubscribe function. */
   on(evt, cb) {
     const set = this._listeners[evt];
     if (!set) throw new Error(`Unknown VM event "${evt}"`);
@@ -158,14 +159,16 @@ class VM {
     const support = await uk.checkSupport();
     if (!support.ok) throw new Error(`This browser cannot run the Linux VM (${support.problems.join('; ')}); use Chrome or Edge 137+, Firefox 153+ or Safari 27+`);
     const { network, persist, cacheId } = this.config;
-    // Guest internet (a Wisp relay), and http://nix.qos/ for packages from nixpkgs (see nix.js).
+    // Guest internet (a Wisp relay), http://qos.page/ for plots (see plots.js),
+    // and http://nix.qos/ for packages from nixpkgs (see nix.js).
     const nix = nixjs && manifest.nix;
-    let net = network ? uk.wispBackend(network === true ? uk.DEFAULT_WISP_SERVERS : network) : undefined;
+    const routes = { [plots.HOST]: plots.pageHandler((p) => { for (const cb of this._listeners.plot) safe(cb, p); }) };
     if (nix) {
       let handler;
-      net = uk.fetchRoutes(net, { [nixjs.HOST]: (req) =>
-        (handler ??= nixjs.nixHandler({ manifest: nix, assets: this._assets, cache: this.config.nixCache }))(req) });
+      routes[nixjs.HOST] = (req) =>
+        (handler ??= nixjs.nixHandler({ manifest: nix, assets: this._assets, cache: this.config.nixCache }))(req);
     }
+    const net = uk.fetchRoutes(network ? uk.wispBackend(network === true ? uk.DEFAULT_WISP_SERVERS : network) : undefined, routes);
     let disks;
     if (persist) { // the first tab keeps changes, others get a temporary copy
       const owner = await new Promise((resolve) => navigator.locks.request(`quarto-os:${cacheId}`, { ifAvailable: true },
@@ -179,9 +182,10 @@ class VM {
     });
     this._k.exited.then((e) => { if (this.isReady) this._setStatus(`Linux stopped (${e.reason || e.kind || 'exit'})`); });
     await this._k.exec('/bin/true'); // waits for the guest
-    // nixpkg and its bash hook, off the boot path: terminals and vm.packages wait for them.
-    this._nixpkg = nix && this._k.exec('/bin/sh', ['-c', nixjs.guestSetup({ apk: !!network })], { user: 'root' })
-      .then((r) => { if (r.exitCode) console.warn('[quarto-os vm] nixpkg setup failed:', r.stderr); }, () => {});
+    // nixpkg and its bash hook, and the plot hooks, off the boot path: terminals and vm.packages wait for them.
+    const setup = plots.guestSetup() + (nix ? nixjs.guestSetup({ apk: !!network }) : '');
+    this._nixpkg = this._k.exec('/bin/sh', ['-c', setup], { user: 'root' })
+      .then((r) => { if (r.exitCode) console.warn('[quarto-os vm] guest setup failed:', r.stderr); }, () => {});
     // Fetch git's files in the background, so the first git command is quick.
     this._k.exec('/bin/sh', ['-c', 'cd /tmp && git init -q .qos-warm && git -C .qos-warm status; rm -rf .qos-warm']).catch(() => {});
     await this._installPackages(nix);
@@ -313,7 +317,7 @@ class VM {
 
   /** Runs `sh -c cmd` as user; resolves {code, output} (stdout+stderr merged).
    *  Extra opts: cwd, env, onOutput(text) for streaming, signal (AbortSignal → SIGKILL). */
-  async exec(cmd, opts = {}) { await this.ready; return this._exec(cmd, opts); }
+  async exec(cmd, opts = {}) { await this.ready; await this._nixpkg; return this._exec(cmd, opts); }
 
   /** mkdir -p */
   async mkdir(path) { await this.ready; const p = this._path(path); await this._change(`mkdir ${p}`, 'mkdir', ['-p', '--', p]); }

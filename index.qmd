@@ -154,6 +154,13 @@ Terminal windows, `cwd` and `run`, two terminals on one VM and clickable
 :::
 
 ::: {.example-card}
+[R & Python](examples/consoles.qmd)
+
+R and Python consoles in the VM, plots in a window of their own, and an editor that
+runs `.R` and `.py` files.
+:::
+
+::: {.example-card}
 [Git lesson](examples/git-lesson.qmd)
 
 A complete instructor-style lesson: terminal, Explorer (with `.git`) and VS Code side
@@ -265,7 +272,7 @@ All attributes are optional.
 
 | Attribute | Meaning |
 |----------|------------------------------------------|
-| `app` | `content` (default; wraps the div's Markdown), `terminal`, `vscode`, `explorer` or `browser` |
+| `app` | `content` (default; wraps the div's Markdown), `terminal`, `vscode`, `explorer`, `browser`, the consoles `r` and `python`, or `plot` |
 | `title` | Title bar text (default: the app's name) |
 | `width`, `height` | Any CSS length (`420px`, `60%`, `50vh`); bare numbers mean pixels |
 | `x`, `y` | Position in pixels when the window floats (inside a desktop, a slide, or with `float=true`) |
@@ -286,10 +293,51 @@ All attributes are optional.
 | | `hidden` | Show dotfiles such as `.git` (default `true`) |
 | `browser` | `url` | Page shown in the window (see [Limitations](#limitations) for third-party sites) |
 | | `controls` | Show the toolbar with back/forward, reload, the address bar and *open in new tab* (default `true`); `false` shows just the page |
+| `r`, `python` | `cwd` | Working directory of the console |
+| | `run` | Code typed into the console once it is ready |
+| `plot` | — | A Plots window: R and matplotlib plots go here instead of to a window that opens by itself (see [Plots](#consoles)) |
 
 Paths may start with `~`, which means the VM user's home directory `/home/user`.
 
 ::: {.callout-note}
+### R and Python {#consoles}
+
+`app="r"` and `app="python"` open an R or Python console in the Linux VM, next to the
+files that the editor, explorer and terminals see. The published VM image has R and
+Python with numpy and matplotlib; they load the first time you use them.
+
+````markdown
+::: {#r1 .os-window app="r" height="320px"}
+:::
+
+`summary(lm(mpg ~ wt, data = mtcars))`{.r .os-run}
+
+::: {#py1 .os-window app="python" height="320px"}
+:::
+
+```{.python .os-run}
+import matplotlib.pyplot as plt
+plt.plot([1, 4, 2, 3])
+```
+````
+
+- **Run snippets** whose language is `r` or `python` go to a console of that language
+  when the page has one (else to a terminal; with neither, a console opens). Python
+  snippets are typed in as the REPL expects them, so a block followed by more code needs
+  no blank line.
+- **Plots.** A plot made in R, or a matplotlib figure, opens a Plots window, which keeps
+  the earlier plots a click away. R sends a plot after each command that changed it,
+  matplotlib after each statement in the console and on `plt.show()` in scripts.
+  To show plots in a place of your choice instead, put a Plots window on the page:
+  `::: {.os-window app="plot"}`. R's plot size is
+  `options(quartoos.plot.size = c(7, 5))` (inches); `QOS_PLOTS=0` turns R's part off.
+- **The editor** highlights R and Python, and shows a **Run** button for `.R` and `.py`
+  files: it saves the file and runs it with `Rscript` or `python3` in the integrated
+  terminal.
+- **Other packages.** R has its base packages; Python has numpy and matplotlib. For more,
+  build your own image with the Alpine packages you need, e.g.
+  `node dev/vm/build.mjs --packages "python3 py3-numpy py3-matplotlib py3-pandas R"`.
+
 ## Floating windows
 `x` and `y` are relative to the closest positioned container. Inside a desktop or a
 reveal.js slide that's the desktop/slide; for `float=true` windows in a normal page,
@@ -315,7 +363,7 @@ nested inside it become floating windows on the desktop:
 |----------|------------------------------------------|
 | `#id` | Id used as `target` by launchers |
 | `height` | Desktop height (default `480px`) |
-| `dock` | Comma-separated apps shown in the dock (default `terminal,vscode,explorer,browser`); each click opens a new instance |
+| `dock` | Comma-separated apps shown in the dock (default `terminal,vscode,explorer,browser`; `r` and `python` can be added); each click opens a new instance |
 | `menubar` | `true`/`false` — show the menubar (default `true`) |
 | `title` | App name shown in the menubar |
 | `wallpaper` | Background image URL |
@@ -349,7 +397,9 @@ git commit -m "First commit"
 ````
 
 The terminal is chosen like this: the window with id `target`; otherwise the most
-recently focused terminal; otherwise a new floating terminal is opened.
+recently focused terminal; otherwise a new floating terminal is opened. Snippets in R
+or Python (`{.r .os-run}`, `{.python .os-run}`) go to a [console](#consoles) of that
+language first.
 
 ### Document options
 
@@ -479,6 +529,9 @@ a service worker. Host the VM assets with your site and it works offline.
 - **Saving before navigation.** File changes are written about every second and on
   page exit; await `vm.save()` when the latest changes must be durable.
 - **Devices.** Phones and other memory-constrained devices may be slow.
+- **R and Python** run on the emulated CPU: starting R takes a few seconds, importing
+  matplotlib noticeably longer. Their files come from the image the first time they
+  are used, so the first start also depends on the connection.
 
 ## Licensing {#licensing}
 
@@ -486,7 +539,8 @@ The VM, [unkernel](https://github.com/pithings/unkernel), has an MIT licensed SD
 a GPL-2.0 kernel. The Alpine guest packages keep their individual licenses, including
 Linux, Bash, Git and BusyBox copyleft licenses; the [VM assets](vm-assets/SOURCES.txt)
 list their sources and [exact versions](vm-assets/packages.txt). xterm.js and Monaco
-Editor are MIT licensed.
+Editor are MIT licensed. R (GPL-2 | GPL-3) and Python (PSF license) in the guest image keep
+their own licenses.
 
 The demo images and the video on this site were generated for it and may be reused
 freely.

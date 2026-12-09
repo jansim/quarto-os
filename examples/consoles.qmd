@@ -1,0 +1,99 @@
+---
+title: "R & Python"
+subtitle: "R and Python consoles, plots, and an editor that runs scripts, all in the page's Linux VM."
+quarto-os:
+  vm:
+    asset-base: vm-assets/
+    setup: |
+      mkdir -p ~/analysis && cd ~/analysis
+      printf 'x,y\n1,2.1\n2,3.9\n3,6.2\n4,7.8\n5,10.1\n' > data.csv
+      cat > fit.R <<'EOF'
+      d <- read.csv("~/analysis/data.csv")
+      fit <- lm(y ~ x, data = d)
+      print(coef(fit))
+      plot(d, pch = 19, main = "A straight line")
+      abline(fit, col = "red")
+      EOF
+      cat > waves.py <<'EOF'
+      import numpy as np
+      import matplotlib.pyplot as plt
+
+      t = np.linspace(0, 2 * np.pi, 200)
+      for k in range(1, 4):
+          plt.plot(t, np.sin(k * t), label=f"sin({k}t)")
+      plt.legend()
+      plt.show()
+      EOF
+---
+
+`app="r"` and `app="python"` open a console in the page's Linux VM. The VM image has
+R and Python with numpy and matplotlib; they load the first time you use them.
+
+## An R console
+
+````markdown
+::: {#r1 .os-window app="r" cwd="~/analysis" height="320px"}
+:::
+````
+
+::: {#r1 .os-window app="r" cwd="~/analysis" height="320px"}
+:::
+
+Click a snippet to type it into the console. Snippets know their language, so R code
+goes to the R console without a `target`:
+
+- `x <- rnorm(200, mean = 10)`{.r .os-run}
+- `summary(x)`{.r .os-run}
+- `hist(x, col = "steelblue", main = "200 draws")`{.r .os-run}
+
+A plot opens a **Plots** window. Add to the plot (`abline(v = 10, lwd = 3)`{.r .os-run})
+and it updates; a new plot joins the earlier ones, which stay a click away.
+
+## A Python console
+
+````markdown
+::: {#py1 .os-window app="python" cwd="~/analysis" height="320px"}
+:::
+````
+
+::: {#py1 .os-window app="python" cwd="~/analysis" height="320px"}
+:::
+
+```{.python .os-run}
+import numpy as np
+import matplotlib.pyplot as plt
+
+x = np.linspace(-3, 3, 200)
+plt.plot(x, np.exp(-x**2))
+```
+
+matplotlib figures go to the same Plots window, after each statement that changes them
+(`plt.title("A bell")`{.python .os-run}). `plt.show()` shows them one last time and
+closes them, so the next plot starts a new figure.
+
+## Running scripts in the editor
+
+The editor highlights R and Python and has a **Run** button (▷, top right) for `.R`
+and `.py` files: it saves the file and runs it in the integrated terminal with `Rscript`
+or `python3`. Their plots open in the Plots window too.
+
+````markdown
+::: {.os-window app="vscode" folder="~/analysis" open="fit.R,waves.py" height="460px"}
+:::
+````
+
+::: {.os-window app="vscode" folder="~/analysis" open="fit.R,waves.py" height="460px"}
+:::
+
+The consoles, the editor and the terminals share one machine: `fit.R` reads the
+`data.csv` that this page's setup script wrote.
+
+## Plots in a window of your choice
+
+By default, plots open a window of their own. To show them somewhere else, put
+a Plots window on the page: it takes the plots from then on.
+
+````markdown
+::: {.os-window app="plot" height="360px"}
+:::
+````
