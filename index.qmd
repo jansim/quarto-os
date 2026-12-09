@@ -40,7 +40,8 @@ quarto-os:
   This page is one Quarto OS desktop that fills the browser window. The icons on it are
   shortcuts: links with the class `.os-shortcut` (the examples in an `.os-folder`).
   A link to a page opens in the browser window `#docs` (`window="docs"`); a shortcut
-  with `file=` opens that file of the VM in the editor. With `folder="~/Desktop"` the
+  with `file=` opens that file of the VM in the editor, and one with `external=true`
+  (GitHub, which refuses to be framed) opens in a new tab. With `folder="~/Desktop"` the
   icons are also files in the VM's ~/Desktop, kept in step both ways once the VM runs. See docs/index.qmd#shortcuts.
 -->
 
@@ -53,7 +54,8 @@ quarto-os:
 
 ::::: {#desktop .os-desktop height="100vh" title="Quarto OS" folder="~/Desktop"}
 
-[Documentation](docs/index.qmd){.os-shortcut window="docs"}
+[waves.py]{.os-shortcut file="~/demo/waves.py" window="editor"}
+[fit.R]{.os-shortcut file="~/demo/fit.R" window="editor"}
 
 ::: {.os-folder title="Examples"}
 [Content windows](docs/examples/windows.qmd){.os-shortcut window="docs"}
@@ -64,8 +66,9 @@ quarto-os:
 [Slides](docs/examples/slides.qmd){.os-shortcut window="docs"}
 :::
 
-[waves.py]{.os-shortcut file="~/demo/waves.py" window="editor"}
-[fit.R]{.os-shortcut file="~/demo/fit.R" window="editor"}
+[Documentation](docs/index.qmd){.os-shortcut window="docs"}
+
+[GitHub](https://github.com/jansim/quarto-os){.os-shortcut external=true}
 
 ::: {#docs .os-window app="browser" url="./docs/" x="max(124px, calc(100% - 1216px))" y=12 width="min(1200px, calc(100% - 140px))" height="calc(100% - var(--qos-dock-space) - 20px)"}
 :::

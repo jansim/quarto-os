@@ -58,6 +58,21 @@ format:
     toc-depth: 3
     code-copy: true
     highlight-style: github
+    # Inside a frame (the docs in the desktop's browser window) links to other sites
+    # open in a new tab: many, GitHub among them, refuse to be framed.
+    include-after-body:
+      - text: |
+          <script>
+          (function () {
+            var framed; try { framed = window.self !== window.top; } catch (e) { framed = true; }
+            if (!framed) return;
+            document.querySelectorAll('a[href]').forEach(function (a) {
+              if (a.target || /\b(os|qos)-/.test(a.className)) return;
+              var u; try { u = new URL(a.getAttribute('href'), location.href); } catch (e) { return; }
+              if (/^https?:$/.test(u.protocol) && u.origin !== location.origin) { a.target = '_blank'; a.rel = 'noopener'; }
+            });
+          })();
+          </script>
     smooth-scroll: true
 
 filters:
