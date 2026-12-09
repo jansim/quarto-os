@@ -370,6 +370,7 @@ nested inside it become floating windows on the desktop:
 | `title` | App name shown in the menubar |
 | `wallpaper` | Background image URL |
 | `shortcuts` | Side of the desktop its [shortcuts](#shortcuts) line up on: `left` (default) or `right` |
+| `folder` | A folder of the VM the desktop mirrors, e.g. `~/Desktop` (see [Desktop folder](#desktop-folder)) |
 
 ### Launchers, links and shortcuts {#shortcuts}
 
@@ -420,6 +421,27 @@ into the page's desktop if there is exactly one; otherwise floating over the pag
 
 The [home page](../index.qmd){target="_top"} of this site is a desktop built this way:
 its icons are shortcuts to these pages and to an R and a Python script in its VM.
+
+### Desktop folder {#desktop-folder}
+
+With `folder="~/Desktop"`, a desktop and that folder of the VM show the same things.
+The shortcuts work at once, without the VM. Once the VM is running (because a window
+or snippet needed it; the desktop never boots it itself), its shortcuts are written into the folder:
+
+- a link or app shortcut as `NAME.desktop` (a freedesktop entry; its options are in an
+  `X-QuartoOS` line),
+- a `file` or `path` shortcut as a symlink to its target,
+- an `.os-folder` as a directory holding its shortcuts.
+
+From then on the two stay in step. Files, folders and symlinks you create in the folder
+(in a terminal, the editor or Files) appear as icons; `.desktop` and Windows `.url`
+files become web or app shortcuts. Deleting a file removes its icon, and deleting an
+icon (right-click → *Delete*, or <kbd>Delete</kbd>) deletes its file. Double-clicking
+a `.desktop` file in Files opens it like its icon.
+
+The folder is checked every few seconds while the page is visible (sooner after
+activity in the VM), and a folder of shortcuts only while its window is open.
+With `persist`, the shortcuts are written once, so ones you delete stay deleted.
 
 ### Run snippets
 

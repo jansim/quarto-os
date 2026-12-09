@@ -123,6 +123,11 @@ that page, shown in a browser window.
 Both files open in the same editor window, `#lab-editor`: the first click opens it, the
 second adds a tab. Close it, and the next click opens a new one.
 
+Give a desktop `folder="~/Desktop"` and it mirrors that folder of the VM: once the VM
+runs, its shortcuts become files there, and files you add or delete in the VM appear on
+or vanish from the desktop (see [Desktop folder](../index.qmd#desktop-folder)). The
+[home page](../../index.qmd){target="_top"} does this.
+
 To keep a desktop tidy, put shortcuts in a folder: a div with the class `.os-folder`
 shows a folder icon that opens a window listing them, like *Pages* above.
 
