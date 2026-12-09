@@ -50,7 +50,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: vm-assets
-          key: vm-assets-v4-python3-${{ steps.vm-generation.outputs.week }}-${{ hashFiles('dev/vm/build.mjs', 'dev/vm/nix-assets.mjs', '_extensions/quarto-os/vm/nix.js', 'dev/vm/package-lock.json') }}
+          key: vm-assets-v5-python-r-${{ steps.vm-generation.outputs.week }}-${{ hashFiles('dev/vm/build.mjs', 'dev/vm/nix-assets.mjs', '_extensions/quarto-os/vm/nix.js', 'dev/vm/package-lock.json') }}
 
       # The guest kernel reads zstd erofs; Ubuntu's erofs-utils has no zstd.
       - name: Build mkfs.erofs with zstd
@@ -64,11 +64,12 @@ jobs:
           ./autogen.sh && ./configure -q --with-libzstd --disable-fuse && make -s -j4 -C lib && make -s -C mkfs
           echo "MKFS_EROFS=$PWD/mkfs/mkfs.erofs" >> "$GITHUB_ENV"
 
-      # The examples teach Python, so the published guest also has python3
-      # (read on demand: no extra download at boot). Other tools install from nixpkgs on first use.
+      # The published guest has Python (with numpy and matplotlib) and R for the consoles and
+      # the editor's Run button; files are read on demand, so they add nothing to boot.
+      # Other tools install from nixpkgs on first use.
       - name: Build VM assets (unkernel runtime, guest image, Monaco)
         if: steps.vm-assets.outputs.cache-hit != 'true'
-        run: node dev/vm/build.mjs --packages python3
+        run: node dev/vm/build.mjs --packages "python3 py3-numpy py3-matplotlib R"
 
       - name: Prepare browser fixtures
         run: |

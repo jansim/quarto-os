@@ -35,6 +35,7 @@ const ICONS = {
   browser: sq(lg('b', '#fff', '#e1e4ea') + lg('g', '#62d2ff', '#1769e0'), '<circle cx="32" cy="32" r="20" fill="url(#g)"/><g fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="2"><ellipse cx="32" cy="32" rx="8.5" ry="20"/><path d="M12 32h40M15.5 21.5h33M15.5 42.5h33M32 12v40"/></g>'),
   r: sq(lg('b', '#4f8fd6', '#1c4f95'), '<rect x="11" y="15" width="42" height="34" rx="6" fill="#0f2f5c" fill-opacity=".35"/><text x="32" y="43.5" text-anchor="middle" font-family="Helvetica Neue,Arial,sans-serif" font-size="29" font-weight="700" fill="#fff">R</text>'),
   python: sq(lg('b', '#3f78b3', '#24496f'), '<rect x="9" y="11" width="46" height="40" rx="5" fill="#13263b"/><path d="M15 24l6 5-6 5M24 24l6 5-6 5M33 24l6 5-6 5" fill="none" stroke="#ffd43b" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 41h20" stroke="#f2f2f2" stroke-width="3.2" stroke-linecap="round"/>'),
+  plot: sq(lg('b', '#fff', '#e3e7ee'), '<path d="M15 14v35h35" fill="none" stroke="#5b6472" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><rect x="20" y="34" width="6" height="12" rx="1.5" fill="#f29b1d"/><rect x="29" y="26" width="6" height="20" rx="1.5" fill="#2e8ef0"/><rect x="38" y="30" width="6" height="16" rx="1.5" fill="#34c759"/><path d="M19 27l9-8 8 5 11-9" fill="none" stroke="#e5484d" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>'),
   content: sq(lg('b', '#ffd86b', '#f29b1d'), '<path d="M20 13h17l9 9v29a2 2 0 0 1-2 2H20a2 2 0 0 1-2-2V15a2 2 0 0 1 2-2z" fill="#fff"/><path d="M37 13v9h9" fill="#e9e9ee"/><path d="M23 30h17M23 36h17M23 42h11" stroke="#b9bcc4" stroke-width="2.4" stroke-linecap="round"/>')
 };
 const light = (k, label, d) => `<button type="button" class="qos-light qos-${k}" aria-label="${label}" title="${label}"><svg viewBox="0 0 12 12"><path d="${d}"/></svg></button>`;
@@ -46,9 +47,11 @@ const apps = {
   terminal: { title: 'Terminal', icon: ICONS.terminal, module: 'apps/terminal.js', vm: true, size: [640, 380] },
   vscode: { title: 'Code', icon: ICONS.vscode, module: 'apps/vscode.js', vm: true, size: [900, 560] },
   explorer: { title: 'Files', icon: ICONS.explorer, module: 'apps/explorer.js', vm: true, size: [680, 420] },
-  // R and Python consoles: webR / Pyodide in the page, or the VM with engine="vm"
-  r: { title: 'R', icon: ICONS.r, module: 'apps/console.js', vm: o => o.engine === 'vm', console: true, size: [640, 380] },
-  python: { title: 'Python', icon: ICONS.python, module: 'apps/console.js', vm: o => o.engine === 'vm', console: true, size: [640, 380] },
+  // R and Python consoles: R / python3 in the VM
+  r: { title: 'R', icon: ICONS.r, module: 'apps/console.js', vm: true, console: true, size: [640, 380] },
+  python: { title: 'Python', icon: ICONS.python, module: 'apps/console.js', vm: true, console: true, size: [640, 380] },
+  // R and matplotlib plots (opens by itself; a window on the page takes them instead)
+  plot: { title: 'Plots', icon: ICONS.plot, module: 'apps/plot.js', vm: false, size: [560, 440] },
   browser: { title: 'Browser', icon: ICONS.browser, vm: false, size: [820, 540], mount: mountBrowser },
   content: { title: 'Window', icon: ICONS.content, vm: false, size: [480, 320], mount: mountContent }
 };
@@ -535,8 +538,6 @@ function showAbout(desk) {
       row('unkernel', v.UNKERNEL_VERSION);
       row('Monaco Editor', config.cdn && config.cdn.monaco ? 'Custom build' : v.MONACO_VERSION);
       row('xterm.js', v.XTERM_VERSION);
-      row('webR', v.WEBR_VERSION);
-      row('Pyodide', v.PYODIDE_VERSION);
     }).catch(() => row('Component versions', 'Unavailable'));
     const width = 340;
     const opts = { target: desk.el, title: 'About Quarto OS', content: panel, width,
@@ -778,18 +779,57 @@ let vmP = null;
 function vm() {
   if (vmP) return vmP;
   vmP = import(baseUrl + 'vm/vm.js').then(m => m.createVM(config.vm || {}, { baseUrl }));
+  vmP.then(v => v.on('plot', p => addPlot(v, p)), () => {});
   // Boot progress is shown inside each app window (terminal, editor, explorer).
   vmP.catch(() => { vmP = null; });
   return vmP;
 }
 
+// == plots: R and matplotlib figures from the VM (see vm/plots.js), shown by `plot` windows
+const plots = {
+  list: [], l: new Set(),
+  on(cb) { this.l.add(cb); return () => this.l.delete(cb); },
+  clear() { this.list.splice(0).forEach(p => URL.revokeObjectURL(p.url)); this.l.forEach(f => f(null)); }
+};
+let plotWin = null;
+function addPlot(v, p) {
+  v.readFile(p.path).then(data => {
+    v.remove(p.path).catch(() => {});
+    const item = { id: p.id, lang: p.lang, scale: p.scale, url: URL.createObjectURL(new Blob([data], { type: 'image/png' })) };
+    const i = plots.list.findIndex(x => x.id === p.id);
+    if (i >= 0) { URL.revokeObjectURL(plots.list[i].url); plots.list[i] = item; } else plots.list.push(item);
+    plots.l.forEach(f => f(item));
+    showPlots();
+  }, err => warn('plot: ' + err.message));
+}
+// the most recent plot window on the page, else one that opens next to where you work
+function showPlots() {
+  const prev = alive(focused) ? focused : null;
+  const keep = () => { if (prev && alive(prev) && focused !== prev) prev.focus(); };
+  const mine = windows.filter(w => w.app === 'plot' && (w.state !== 'closed' || w.closedBar));
+  const w = recent(mine) || mine[0];
+  if (w) {
+    if (w.state === 'minimized' || w.state === 'collapsed' || w.closedBar) { w.restore(); keep(); }
+    w.mount();
+    return;
+  }
+  if (plotWin) return;
+  const near = prev || recent(windows.filter(x => x.def.vm && x.state !== 'closed'));
+  const host = hostFor(null, near ? near.el : null), opts = { origin: near ? near.el : null };
+  if (host.type === 'overlay') { // top right, out of the way
+    const [ww] = apps.plot.size, wd = Math.min(ww, innerWidth - 24);
+    Object.assign(opts, { x: Math.max(0, innerWidth - wd - 16), y: 16, width: wd });
+  }
+  plotWin = open('plot', opts).then(keep).finally(() => { plotWin = null; });
+}
+
 // == init
 // the Lua filter can't see shortcodes: check the DOM too
 function pageUsesVM() {
-  const vmApp = (a, o) => { const v = apps[a] && apps[a].vm; return !!(typeof v === 'function' ? v(Object.assign({}, config.console, o)) : v); };
+  const vmApp = a => !!(apps[a] && apps[a].vm);
   return !!D.querySelector('.qos-run') ||
-    $$('.qos-window').some(e => vmApp(opt(e).app, opt(e))) ||
-    $$('.qos-launch').some(e => vmApp(opt(e).app || 'terminal', opt(e))) ||
+    $$('.qos-window').some(e => vmApp(opt(e).app)) ||
+    $$('.qos-launch').some(e => vmApp(opt(e).app || 'terminal')) ||
     $$('.qos-desktop').some(e => (opt(e).dock == null ? 'terminal' : opt(e).dock).split(/[\s,]+/).some(vmApp));
 }
 
@@ -859,7 +899,7 @@ const QOS = W.QuartoOS = {
   version: '0.3.1',
   config, baseUrl, apps, windows, desktops,
   lastTerminal: null,
-  open, vm, loadScript, loadCSS,
+  open, vm, loadScript, loadCSS, plots,
   run: (text, target, lang) => run(text, target, null, lang),
   icon: app => svgUrl((apps[app] || apps.content).icon),
   Win

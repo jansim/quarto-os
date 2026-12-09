@@ -27,7 +27,7 @@ website:
             href: examples/windows.qmd
           - text: "Terminals"
             href: examples/terminal.qmd
-          - text: "R & Python consoles"
+          - text: "R & Python"
             href: examples/consoles.qmd
           - text: "Git lesson"
             href: examples/git-lesson.qmd

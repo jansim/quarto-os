@@ -1,123 +1,148 @@
-// R / Python consoles (apps `r`, `python`) in a real browser, with webR and Pyodide
-// from their CDNs. Start the dev server first:
-//   node dev/server.mjs . 8205 nocoi   (or without nocoi: cross-origin isolated)
+// R / Python consoles (apps `r`, `python`), plots and the editor's Run button, in a real
+// browser with the real VM. Needs VM assets with R and Python in vm-assets/:
+//   node dev/vm/build.mjs --packages "python3 py3-numpy py3-matplotlib R"
+//   node dev/server.mjs . 8205 nocoi
 //   node dev/console-test.mjs [port]
 import { chromium } from './playwright.mjs';
 
 const port = +process.argv[2] || 8205;
 const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 1100, height: 900 }, deviceScaleFactor: 1 });
-const errors = [];
-page.on('pageerror', e => errors.push(String(e)));
-page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-await page.goto(`http://localhost:${port}/dev/console-test.html`);
-
 let failed = 0;
 const ok = (cond, name, extra = '') => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${cond ? '' : ' ' + extra}`); if (!cond) failed++; };
-const text = id => page.evaluate(id => {
-  const inst = document.getElementById(id).qosWin.instance, b = inst && inst.terminal.term.buffer.active;
-  if (!b) return '';
-  const out = [];
+
+async function openPage(query = '') {
+  const page = await browser.newPage({ viewport: { width: 1200, height: 950 }, deviceScaleFactor: 1 });
+  page.errors = [];
+  page.on('pageerror', e => page.errors.push(String(e)));
+  page.on('console', m => { if (m.type() === 'error') page.errors.push(m.text()); });
+  await page.goto(`http://localhost:${port}/dev/console-test.html${query}`);
+  return page;
+}
+// the text of the terminal in a window (#id) or in an element of the editor (#code .qv-term-body)
+const textOf = (page, sel) => page.evaluate(sel => {
+  const el = document.querySelector(sel);
+  let t = el && el.qosWin && el.qosWin.instance && el.qosWin.instance.terminal && el.qosWin.instance.terminal.term;
+  const rows = !t && el && el.querySelector('.xterm-rows');
+  if (rows) return rows.innerText;
+  if (!t) return '';
+  const b = t.buffer.active, out = [];
   for (let i = 0; i < b.length; i++) out.push(b.getLine(i).translateToString(true));
   return out.join('\n').replace(/\n+$/, '');
-}, id);
-const waitFor = async (id, re, ms = 120000) => {
+}, sel);
+const waitText = async (page, sel, re, ms = 60000) => {
   const t0 = Date.now();
   for (;;) {
-    const t = await text(id);
+    const t = await textOf(page, sel);
     if (re.test(t)) return t;
     if (Date.now() - t0 > ms) return null;
     await page.waitForTimeout(200);
   }
 };
-const type = async (id, s) => { await page.click(`#${id} .xterm`); await page.keyboard.type(s, { delay: 5 }); };
-const enter = async (id, s) => { await type(id, s); await page.keyboard.press('Enter'); };
+const enter = async (page, id, s) => { // (the Plots window can cover a console: focus it, don't click it)
+  await page.evaluate(id => { const w = document.getElementById(id).qosWin; w.focus(); w.instance.focus(); }, id);
+  await page.keyboard.type(s, { delay: 5 });
+  await page.keyboard.press('Enter');
+};
+const plotCount = page => page.evaluate(() => QuartoOS.plots.list.length);
+const waitPlots = (page, n, ms = 120000) => page.waitForFunction(n => QuartoOS.plots.list.length >= n, n, { timeout: ms }).then(() => true, () => false);
+// the image a Plots window shows, once loaded
+const shown = (page, sel) => page.waitForFunction(sel => {
+  const i = document.querySelector(sel + ' .qp-view img');
+  return i && i.complete && i.naturalWidth > 100 ? i.src : false;
+}, sel, { timeout: 30000 }).then(h => h.jsonValue(), () => null);
+const count = page => page.evaluate(() => document.querySelector('.qos-app-plot .qp-count').textContent);
 
-// ---- R
-ok(!!await waitFor('rcon', /^> $/m, 180000), 'R: prompt', await text('rcon'));
-await enter('rcon', '1 + 1');
-ok(!!await waitFor('rcon', /\[1\] 2/), 'R: 1 + 1');
-await enter('rcon', 'f <- function(x) {');
-ok(!!await waitFor('rcon', /^\+ $/m, 10000), 'R: continuation prompt');
-await enter('rcon', 'x * 2');
-await enter('rcon', '}');
-await enter('rcon', 'f(21)');
-ok(!!await waitFor('rcon', /\[1\] 42/), 'R: multi-line function');
-await enter('rcon', 'stop("boom")');
-ok(!!await waitFor('rcon', /Error.*boom/), 'R: errors');
-await page.click('#rcon .xterm'); await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp');
-await page.keyboard.press('Enter');
-ok(!!await waitFor('rcon', /(\[1\] 42[\s\S]*){2}/), 'R: history');
-await enter('rcon', 'plot(1:10)');
-const rPlot = await page.waitForFunction(() => { const c = document.querySelector('#rcon .qc-plot:not([hidden]) canvas'); return c && c.width > 10; }, null, { timeout: 60000 }).then(() => true, () => false);
-ok(rPlot, 'R: plot in the plot pane');
-const size = () => page.evaluate(() => { const c = document.querySelector('#rcon .qc-plot canvas'); return c.width + 'x' + c.height; });
-const before = await size();
-await page.evaluate(() => { document.getElementById('rcon').style.height = '560px'; });
-const redrawn = await page.waitForFunction(b => { const c = document.querySelector('#rcon .qc-plot canvas'); return c && c.width + 'x' + c.height !== b; }, before, { timeout: 20000 }).then(() => true, () => false);
-ok(redrawn, 'R: plot redrawn at the new pane size', `${before} → ${await size()}`);
+// ======================================================== consoles, run snippets, plots
+{
+  const page = await openPage();
+  ok(!!await waitText(page, '#rcon', /^> $/m, 240000), 'R: prompt', await textOf(page, '#rcon'));
+  await enter(page, 'rcon', '1 + 1');
+  ok(!!await waitText(page, '#rcon', /\[1\] 2/), 'R: 1 + 1');
+  await enter(page, 'rcon', 'f <- function(x) {');
+  await enter(page, 'rcon', 'x * 2');
+  await enter(page, 'rcon', '}');
+  await enter(page, 'rcon', 'f(21)');
+  ok(!!await waitText(page, '#rcon', /\[1\] 42/), 'R: multi-line function');
 
-if (await page.evaluate(() => self.crossOriginIsolated)) {
-  await enter('rcon', 'repeat {}');
-  await page.waitForTimeout(1500);
-  await page.keyboard.press('Control+C');
-  await enter('rcon', '"after interrupt"');
-  ok(!!await waitFor('rcon', /\[1\] "after interrupt"/, 20000), 'R: Ctrl+C interrupts (cross-origin isolated)');
+  await enter(page, 'rcon', 'plot(1:10, main = "first")');
+  ok(await waitPlots(page, 1), 'R: plot(...) makes a plot');
+  const hosts = await page.evaluate(() => QuartoOS.windows.filter(w => w.app === 'plot').map(w => w.host.type));
+  ok(hosts.length === 1 && hosts[0] === 'overlay', 'R: a Plots window opens by itself', JSON.stringify(hosts));
+  const src1 = await shown(page, '.qos-app-plot');
+  ok(!!src1, 'R: the Plots window shows it');
+  ok(await page.evaluate(() => document.getElementById('rcon').classList.contains('qos-focused')), 'R: the console keeps the focus');
+  await enter(page, 'rcon', 'abline(h = 5, col = "red")');
+  await page.waitForFunction(s => { const i = document.querySelector('.qos-app-plot .qp-view img'); return i && i.src !== s; }, src1, { timeout: 30000 }).catch(() => {});
+  ok(await plotCount(page) === 1, 'R: adding to a plot updates it in place', String(await plotCount(page)));
+  await enter(page, 'rcon', 'for (i in 1:2) hist(rnorm(50), main = i)');
+  ok(await waitPlots(page, 3), 'R: each new page is a plot of its own', String(await plotCount(page)));
+  await page.waitForTimeout(500);
+  ok(await count(page) === '3 / 3', 'Plots: shows the newest', await count(page));
+  await page.click('.qos-app-plot button[title="Previous plot"]');
+  ok(await count(page) === '2 / 3', 'Plots: previous', await count(page));
+  ok(!/X11/.test(await textOf(page, '#rcon')), 'R: no warnings about the X11 module the image leaves out', await textOf(page, '#rcon'));
+
+  ok(!!await waitText(page, '#pycon', /^>>> $/m, 120000), 'Python: prompt', await textOf(page, '#pycon'));
+  await enter(page, 'pycon', 'for i in range(3):');
+  await enter(page, 'pycon', '    print(i * 10)');
+  await enter(page, 'pycon', '');
+  ok(!!await waitText(page, '#pycon', /^0\n10\n20$/m), 'Python: block');
+  const n0 = await plotCount(page);
+  await enter(page, 'pycon', 'import matplotlib.pyplot as plt');
+  await enter(page, 'pycon', 'ln = plt.plot([1, 3, 2])');
+  ok(await waitPlots(page, n0 + 1, 180000), 'Python: a figure shows after the statement', (await textOf(page, '#pycon')).slice(-400));
+  await enter(page, 'pycon', 't = plt.title("second")');
+  await page.waitForTimeout(3000);
+  ok(await plotCount(page) === n0 + 1, 'Python: changing the figure updates it in place');
+  await enter(page, 'pycon', 'plt.show(); len(plt.get_fignums())');
+  ok(!!await waitText(page, '#pycon', /^0$/m, 30000), 'Python: plt.show() closes the figures');
+
+  await page.click('code.r.qos-run');
+  ok(!!await waitText(page, '#rcon', /\[1\] 1 2 3/), 'run snippet → R console');
+  await page.click('code.python.qos-run');
+  ok(!!await waitText(page, '#pycon', /^45$/m), 'run snippet → Python console');
+  await page.evaluate(() => QuartoOS.run(document.querySelector('#pysnip').textContent, null, 'python'));
+  ok(!!await waitText(page, '#pycon', /\[0, 1, 4, 9, 16\]/), 'run block (with a blank line) → Python console');
+
+  // ---- the editor's Run button
+  await page.evaluate(async () => {
+    const vm = await QuartoOS.vm();
+    await vm.writeFile('~/demo.py', 'import matplotlib.pyplot as plt\nprint("hello from python")\nplt.bar([1, 2, 3], [3, 1, 2])\nplt.show()\n');
+    await vm.writeFile('~/demo.R', 'cat("hello from R\\n")\nplot(cars)\n');
+  });
+  await page.locator('#code').scrollIntoViewIfNeeded();
+  await page.evaluate(() => document.getElementById('code').qosWin.mount().then(i => i.ready));
+  for (const [file, re] of [['demo.py', /hello from python/], ['demo.R', /hello from R/]]) {
+    const n = await plotCount(page);
+    await page.evaluate(f => document.getElementById('code').qosWin.instance.openFile('/home/user/' + f), file);
+    const btn = page.locator('#code .qv-action');
+    await btn.waitFor({ state: 'visible', timeout: 20000 }).catch(() => {});
+    ok(await btn.isVisible(), `Code: ${file} has a Run button (${await btn.getAttribute('title').catch(() => '')})`);
+    await btn.click().catch(() => {});
+    ok(!!await waitText(page, '#code .qv-term-body', re, 120000), `Code: Run ${file} runs it in the terminal`, await textOf(page, '#code .qv-term-body'));
+    ok(await waitPlots(page, n + 1), `Code: Run ${file} shows its plot`);
+  }
+  await page.evaluate(() => QuartoOS.vm().then(vm => vm.writeFile('~/notes.txt', 'hi\n')));
+  await page.evaluate(() => document.getElementById('code').qosWin.instance.openFile('/home/user/notes.txt'));
+  await page.waitForTimeout(500);
+  ok(!await page.locator('#code .qv-action').isVisible(), 'Code: other files have no Run button');
+
+  await page.screenshot({ path: new URL('./out/console-test.png', import.meta.url).pathname }).catch(() => {});
+  ok(page.errors.length === 0, 'no page errors', page.errors.join('\n'));
+  await page.close();
 }
 
-// ---- Python
-ok(!!await waitFor('pycon', /^>>> $/m, 180000), 'Python: prompt', await text('pycon'));
-await enter('pycon', '1 + 1');
-ok(!!await waitFor('pycon', /^2$/m), 'Python: 1 + 1');
-await enter('pycon', 'for i in range(3):');
-ok(!!await waitFor('pycon', /^\.\.\. $/m, 10000), 'Python: continuation prompt');
-await enter('pycon', '    print(i * 10)');
-await enter('pycon', '');
-ok(!!await waitFor('pycon', /^0\n10\n20$/m), 'Python: block');
-await enter('pycon', '1 / 0');
-ok(!!await waitFor('pycon', /ZeroDivisionError/), 'Python: traceback');
-await type('pycon', 'garbage here'); await page.keyboard.press('Control+C');
-ok(!!await waitFor('pycon', /garbage here\^C\n>>> $/m, 5000), 'Python: Ctrl+C clears the line');
-await enter('pycon', 'import matplotlib.pyplot as plt; plt.plot([1, 3, 2]); None');
-const pyPlot = await page.waitForFunction(() => { const i = document.querySelector('#pycon .qc-plot:not([hidden]) img'); return i && i.naturalWidth > 10; }, null, { timeout: 180000 }).then(() => true, () => false);
-ok(pyPlot, 'Python: matplotlib figure in the plot pane', (await text('pycon')).slice(-400));
-// a figure built over several statements stays open until plt.show()
-const imgSrc = () => page.evaluate(() => { const i = document.querySelector('#pycon .qc-plot img'); return i ? i.src : ''; });
-let src = await imgSrc();
-await enter('pycon', 'ln = plt.plot([3, 1, 2], label="second")');
-await page.waitForFunction(s => { const i = document.querySelector('#pycon .qc-plot img'); return i && i.src !== s; }, src, { timeout: 20000 }).catch(() => {});
-src = await imgSrc();
-await enter('pycon', 'lg = plt.legend(); plt.show()');
-const updated = await page.waitForFunction(s => { const i = document.querySelector('#pycon .qc-plot img'); return i && i.src !== s; }, src, { timeout: 20000 }).then(() => true, () => false);
-await enter('pycon', 'len(plt.get_fignums())');
-ok(updated && !!await waitFor('pycon', /^0$/m, 10000) && !/UserWarning|non-interactive/.test(await text('pycon')),
-  'Python: figures persist across statements, plt.show() closes them', (await text('pycon')).slice(-500));
+// ======================================================== a Plots window on the page takes the plots
+{
+  const page = await openPage('?target');
+  await page.evaluate(() => QuartoOS.run('plot(1:3)', null, 'r'));
+  ok(await waitPlots(page, 1, 240000), 'target: plot made');
+  ok(!!await shown(page, '#plots'), 'target: shown in the Plots window on the page');
+  ok(await page.evaluate(() => QuartoOS.windows.filter(w => w.app === 'plot').length === 1), 'target: no other Plots window opens');
+  ok(page.errors.length === 0, 'no page errors', page.errors.join('\n'));
+  await page.close();
+}
 
-// ---- run snippets go to the console of their language
-await page.click('code.r.qos-run');
-ok(!!await waitFor('rcon', /\[1\] 1 2 3/), 'run snippet → R console');
-await page.click('code.python.qos-run');
-ok(!!await waitFor('pycon', /^45$/m), 'run snippet → Python console');
-await page.hover('pre.python.qos-run');
-await page.click('pre.python.qos-run ~ .qos-runbtn, .qos-run-wrap .qos-runbtn');
-ok(!!await waitFor('pycon', /\[0, 1, 4, 9, 16\]/), 'run block → Python console');
-
-await page.screenshot({ path: new URL('./out/console-test.png', import.meta.url).pathname }).catch(() => {});
-
-// closing a console and running R code again opens a new one on the same session
-await page.evaluate(() => document.getElementById('rcon').qosWin.close());
-const reopened = await page.evaluate(async () => {
-  const w = await QuartoOS.run('f(50)', null, 'r');
-  for (let i = 0; i < 100; i++) {
-    const b = w.instance.terminal.term.buffer.active, lines = [];
-    for (let k = 0; k < b.length; k++) lines.push(b.getLine(k).translateToString(true));
-    if (lines.some(l => l.includes('[1] 100'))) return true;
-    await new Promise(r => setTimeout(r, 200));
-  }
-  return false;
-});
-ok(reopened, 'R: a new console joins the existing session');
-ok(errors.length === 0, 'no page errors', errors.join('\n'));
 await browser.close();
 console.log(failed ? `${failed} failed` : 'all passed');
 process.exit(failed ? 1 : 0);

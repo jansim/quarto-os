@@ -12,9 +12,7 @@
 ]]
 
 local VERSION = "0.3.1"
-local VM_APPS = { terminal = true, vscode = true, explorer = true }
--- the R / Python consoles run in the page, unless engine="vm"
-local CONSOLE_APPS = { r = true, python = true }
+local VM_APPS = { terminal = true, vscode = true, explorer = true, r = true, python = true }
 local DEFAULT_DOCK = "terminal,vscode,explorer,browser"
 
 -- shortcode and filter are loaded in separate environments of the same Lua state
@@ -125,7 +123,6 @@ local function ensure_dep()
 end
 
 local function note_app(app, opts)
-  if CONSOLE_APPS[app] and opts and opts.engine == "vm" then S.vm = true end
   if VM_APPS[app] then S.vm = true end
 end
 

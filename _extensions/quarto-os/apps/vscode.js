@@ -11,6 +11,12 @@ import { pickFolder as pickFolderPanel } from './folderpicker.js';
 
 import { MONACO_VERSION, ASSET_BASE } from './versions.js';
 export { MONACO_VERSION };
+// files with a Run button: the command that runs them in the integrated terminal
+const RUNNERS = {
+  py: { title: 'Run Python File', cmd: f => `python3 ${shq(f)}` },
+  r: { title: 'Run R File', cmd: f => `Rscript ${shq(f)}` },
+};
+const PLAY = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4.5 2.8v10.4L13 8z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
 const EDITOR_FONT = 'Menlo, Monaco, "SF Mono", Consolas, "DejaVu Sans Mono", "Liberation Mono", "Courier New", monospace';
 const THEME = 'qos-dark-modern';
 const MOD = isMac ? '⌘' : 'Ctrl+';
@@ -216,7 +222,9 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
       viewBtn('chevU', 'Maximize Panel Size', e => { panel.classList.toggle('max'); e.currentTarget.innerHTML = panel.classList.contains('max') ? ICONS.chevD : ICONS.chevU; }),
       viewBtn('close', 'Hide Panel', () => togglePanel(false))),
     termBody);
-  const main = h('div.qv-main', null, tabsEl, crumbsEl, editorsEl, panel);
+  const runBtn = h('button.qv-action', { type: 'button', hidden: true, html: PLAY, onclick: () => runFile(active) });
+  const tabBar = h('div.qv-tabbar', { hidden: true }, tabsEl, h('div.qv-actions', null, runBtn));
+  const main = h('div.qv-main', null, tabBar, crumbsEl, editorsEl, panel);
 
   const sbItem = (cls, title, onclick) => h('div.qv-sb-item.' + cls, { title, onclick, role: onclick ? 'button' : null });
   const sbBranch = sbItem('qv-sb-branch', 'Source Control', () => showView('scm', true));
@@ -588,6 +596,10 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     }));
     const on = tabsEl.querySelector('.qv-tab.on');
     if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    tabBar.hidden = !tabs.length;
+    const run = runnerOf(active);
+    runBtn.hidden = !run;
+    if (run) { runBtn.title = run.title; runBtn.setAttribute('aria-label', run.title); }
     renderCrumbs();
   }
 
@@ -1313,6 +1325,16 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
       if (t) { t.fit(); if (focus) t.focus(); }
     } else if (focus && editor && active && active.kind === 'file') editor.focus();
   }
+  // ---------------------------------------------------------------- Run (R and Python files)
+  function runnerOf(t) { return t && t.kind === 'file' ? RUNNERS[extname(basename(t.path))] || null : null; }
+  async function runFile(t) {
+    const run = runnerOf(t);
+    if (!run || (isDirty(t) && !(await save(t)))) return;
+    const tt = await ensureTerminal().catch(() => null);
+    if (!tt) return;
+    await togglePanel(true, false);
+    tt.run(run.cmd(t.path));
+  }
   async function openTerminalAt(dir) {
     const fresh = !term && !termP;
     if (fresh) { await ensureTerminal(dir).catch(() => null); }
@@ -1328,6 +1350,7 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     save: () => save(active),
     focus() { if (editor && active && active.kind === 'file') editor.focus(); else treeEl.focus(); },
     toggleTerminal: f => togglePanel(f),
+    run: () => runFile(active),
     openFolder: path => ready.then(() => openFolder(path)),
     closeFolder: () => ready.then(() => closeFolder()),
     pickFolder: () => ready.then(() => pickFolder()),
