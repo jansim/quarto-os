@@ -352,7 +352,7 @@ code.qos-run.qos-flash, .qos-run-wrap.qos-flash pre { animation: qos-flash .5s; 
 .qos-about-versions dt { font-weight: 600; }
 .qos-about-versions dd { margin: 0; text-align: right; }
 
-.qos-dock { position: absolute; left: 50%; bottom: 6px; z-index: 2; display: flex; align-items: flex-end; max-width: calc(100% - 16px); padding: 5px 5px 6px; border-radius: 17px; background: var(--qos-glass); -webkit-backdrop-filter: blur(22px) saturate(180%); backdrop-filter: blur(22px) saturate(180%); box-shadow: inset 0 0 0 .5px var(--qos-glass-edge), 0 0 0 .5px rgba(0,0,0,.14), 0 8px 26px rgba(0,0,0,.22); transform: translateX(-50%); }
+.qos-dock { position: absolute; left: 50%; bottom: 6px; z-index: 2; display: flex; align-items: flex-end; max-width: calc(100% - 16px); padding: 5px 5px 10px; border-radius: 17px; background: var(--qos-glass); -webkit-backdrop-filter: blur(22px) saturate(180%); backdrop-filter: blur(22px) saturate(180%); box-shadow: inset 0 0 0 .5px var(--qos-glass-edge), 0 0 0 .5px rgba(0,0,0,.14), 0 8px 26px rgba(0,0,0,.22); transform: translateX(-50%); }
 .qos-dock-apps, .qos-dock-min { display: flex; align-items: flex-end; }
 .qos-dock-sep { display: none; align-self: stretch; width: 1px; margin: 3px 7px; background: rgba(255,255,255,.38); }
 .qos-has-min .qos-dock-sep { display: block; }
@@ -362,7 +362,7 @@ code.qos-run.qos-flash, .qos-run-wrap.qos-flash pre { animation: qos-flash .5s; 
 .qos-dock-item:focus-visible { outline: none; }
 .qos-dock-item:focus-visible > img { border-radius: 22%; outline: 2px solid #fff; outline-offset: 2px; }
 .qos-dock-mini > img { transform: scale(.82); transform-origin: bottom center; }
-.qos-dot { position: absolute; left: 50%; bottom: -5px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: rgba(255,255,255,.92); box-shadow: 0 0 2px rgba(0,0,0,.3); opacity: 0; transition: opacity .2s; }
+.qos-dot { position: absolute; left: 50%; bottom: -7px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: rgba(255,255,255,.92); box-shadow: 0 0 2px rgba(0,0,0,.3); opacity: 0; transition: opacity .2s; }
 .qos-running > .qos-dot { opacity: 1; }
 .qos-tip {
   position: absolute;
