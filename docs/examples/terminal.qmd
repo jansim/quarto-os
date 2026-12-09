@@ -1,5 +1,7 @@
 ---
 title: "Terminals"
+aliases:
+  - /examples/terminal.html
 subtitle: "A real bash in a real Linux VM — right inside your page."
 quarto-os:
   vm:

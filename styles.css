@@ -328,3 +328,16 @@
   margin-top: 0;
   margin-bottom: 0;
 }
+
+/* ------------------------------------------------------------------ landing desktop (index.qmd) */
+
+/* The landing page is one desktop that fills the browser window: no navbar, title or footer. */
+body.qos-landing { overflow: hidden; padding: 0 !important; }
+body.qos-landing :is(#quarto-header, .nav-footer, #title-block-header, .quarto-title-block) { display: none !important; }
+body.qos-landing :is(#quarto-content, #quarto-document-content, main.content) { margin: 0 !important; padding: 0 !important; max-width: none; }
+body.qos-landing .qos-desktop.qos-ready { height: 100vh !important; height: 100dvh !important; margin: 0; border-radius: 0; box-shadow: none; }
+
+/* On a phone the browser keeps one column of icons free. */
+@media (max-width: 640px) {
+  body.qos-landing #docs:not(.qos-max) { left: 100px !important; width: calc(100% - 106px) !important; }
+}

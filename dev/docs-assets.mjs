@@ -1,6 +1,6 @@
 // Regenerates the raster demo assets used by the docs site:
-//   examples/assets/flow-field.jpg      generative artwork (canvas)
-//   examples/assets/unit-circle.{webm,mp4}  4 s seamless loop (canvas frames -> ffmpeg)
+//   docs/examples/assets/flow-field.jpg      generative artwork (canvas)
+//   docs/examples/assets/unit-circle.{webm,mp4}  4 s seamless loop (canvas frames -> ffmpeg)
 //
 // Usage: node dev/docs-assets.mjs        (needs ffmpeg on PATH)
 import { chromium } from '/opt/node22/lib/node_modules/playwright/index.mjs';
@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 const here = path.dirname(new URL(import.meta.url).pathname);
-const out = path.resolve(here, '../examples/assets');
+const out = path.resolve(here, '../docs/examples/assets');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'qos-assets-'));
 
 const browser = await chromium.launch();

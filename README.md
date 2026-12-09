@@ -6,9 +6,9 @@ explorer — inside HTML documents, websites and reveal.js slides. Built for tea
 show `git` in a terminal next to an explorer that displays `.git` and an editor with
 source control, all running in the reader's browser.
 
-**Examples & docs: <https://jansim.github.io/quarto-os/>**
+**Try it: <https://jansim.github.io/quarto-os/>** (a desktop in your browser) · **Docs: <https://jansim.github.io/quarto-os/docs/>**
 
-![Quarto OS: windows, a terminal, VS Code and an explorer on one page](examples/assets/screenshot.png)
+![Quarto OS: windows, a terminal, VS Code and an explorer on one page](docs/examples/assets/screenshot.png)
 
 - **Content windows** around any Markdown: images, video, code, callouts — inline,
   side by side, or floating and draggable; light and dark chrome.
@@ -18,9 +18,10 @@ source control, all running in the reader's browser.
   install on first use. No server needed.
 - **R and Python** in the VM: `r` and `python` consoles, and the editor runs `.R` and
   `.py` files with its Run button. Plots from R and matplotlib open in a Plots window.
-- **Desktop** with wallpaper, menubar and dock; multiple instances of each app.
-- **Launch buttons** and clickable **run snippets** that type commands into a terminal
-  (or R / Python code into a console).
+- **Desktop** with wallpaper, menubar, dock and shortcut icons; multiple instances of each app.
+- **Launch buttons**, **links** and **desktop shortcuts** that open apps, VM files and pages,
+  and clickable **run snippets** that type commands into a terminal (or R / Python code
+  into a console).
 - **Lazy**: pages only load a small core; xterm.js, Monaco and the VM are loaded when a
   window needs them.
 - **Self-contained**: build the VM assets once and the rendered site works offline.
@@ -66,6 +67,12 @@ Click to run: `python3 --version`{.os-run target="shell"}
 :::
 
 [New terminal]{.os-launch app="terminal" target="desk" cwd="~/repo"}
+[Edit fit.R]{.os-link file="~/repo/fit.R"}
+
+::: {.os-desktop height="520px"}
+[fit.R]{.os-shortcut file="~/repo/fit.R" window="editor"}
+[The docs](docs/index.qmd){.os-shortcut window="web"}
+:::
 ````
 
 ### Window attributes
@@ -75,9 +82,9 @@ Click to run: `python3 --version`{.os-run target="shell"}
 | `app` | `content` (default), `terminal`, `vscode`, `explorer`, `browser`, `r`, `python` |
 | `title` | Title bar text |
 | `width`, `height` | CSS lengths; bare numbers are px |
-| `x`, `y` | Position (px) when floating (desktop, slide, or `float=true`) |
+| `x`, `y` | Position when floating (desktop, slide, or `float=true`): px or a CSS length (`40%`) |
 | `float` | `true` → absolutely positioned and draggable over its container |
-| `#id` | Target for `.os-run` snippets and launchers |
+| `#id` | Target for `.os-run` snippets and launchers; `window` of links and shortcuts |
 | `theme` | `light` / `dark` chrome |
 | `state` | `normal` / `minimized` / `maximized` (desktop only) |
 | terminal | `cwd`, `run` (command typed once the shell is ready; `;`-separated ok) |
@@ -88,7 +95,25 @@ Click to run: `python3 --version`{.os-run target="shell"}
 | plot | none: a Plots window on the page gets the plots instead of one that opens by itself |
 
 Desktops (`.os-desktop`) take `height` (default `480px`), `dock` (default
-`terminal,vscode,explorer,browser`), `menubar` (default `true`), `title` and `wallpaper`.
+`terminal,vscode,explorer,browser`), `menubar` (default `true`), `title`, `wallpaper` and
+`shortcuts` (`left` or `right`).
+
+### Launchers, links and shortcuts
+
+`.os-launch` (a button), `.os-link` (a link) and `.os-shortcut` (a desktop icon) open an
+app; they take any window attribute, plus:
+
+| Attribute | Meaning |
+|---|---|
+| `app` | Defaults from what is given: `file` → `vscode`, a link target or `url` → `browser`, `path` → `explorer`, else `terminal` |
+| `file` | A file of the VM to open in the editor (its folder becomes the workspace) |
+| `window` | Id of a window to reuse: a browser goes to the link, the editor opens the file; if it isn't open, a new window gets this id |
+| `target` | Desktop to open on |
+| `icon` | An app name, `book`, `slides`, `git`, `desktop`, `folder`, or an image path |
+| `external` | `true` → an ordinary link to a new tab |
+
+On a desktop, shortcuts line up in a column of icons. A Markdown link
+(`[Docs](docs/index.qmd){.os-shortcut}`) opens its page in a browser window.
 
 ### Document options
 
@@ -110,7 +135,7 @@ quarto-os:
       mkdir -p ~/repo
 ```
 
-The full reference is on the [docs site](https://jansim.github.io/quarto-os/#reference).
+The full reference is on the [docs site](https://jansim.github.io/quarto-os/docs/#reference).
 
 ## How it works
 
@@ -150,14 +175,15 @@ The full reference is on the [docs site](https://jansim.github.io/quarto-os/#ref
 Limitations: needs a browser with
 [JSPI](https://github.com/WebAssembly/js-promise-integration) (Chrome/Edge 137+,
 Firefox 153+, Safari 27+). Uncached files of the image need the asset host. See the
-[docs](https://jansim.github.io/quarto-os/#limitations).
+[docs](https://jansim.github.io/quarto-os/docs/#limitations).
 
 ## Development
 
 ```
 _extensions/quarto-os/   the extension (Lua filter, core JS/CSS, apps/, vm/, vendor/)
-examples/                example pages (rendered to GitHub Pages)
-index.qmd, _quarto.yml   docs site
+index.qmd                the site's home page: a full-screen desktop
+docs/                    docs (docs/index.qmd) and example pages (docs/examples/)
+_quarto.yml              site config (rendered to GitHub Pages)
 dev/vm/                  VM asset build (unkernel runtime, guest image, Monaco)
 dev/                     test harnesses and a static dev server
 ```

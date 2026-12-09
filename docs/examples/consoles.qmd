@@ -1,5 +1,7 @@
 ---
 title: "R & Python"
+aliases:
+  - /examples/consoles.html
 subtitle: "R and Python consoles, plots, and an editor that runs scripts, all in the page's Linux VM."
 quarto-os:
   vm:

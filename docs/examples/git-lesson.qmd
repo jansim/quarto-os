@@ -1,5 +1,7 @@
 ---
 title: "Git from zero"
+aliases:
+  - /examples/git-lesson.html
 subtitle: "An interactive lesson: a terminal, a file explorer and VS Code side by side — all on one Linux machine running in your browser."
 page-layout: full
 toc: false
