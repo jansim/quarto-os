@@ -44,7 +44,7 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
   const title = opts.title || L.name;
   win.setTitle(title);
   const inst = await mountTerminal(win, {
-    ...opts, title, cmd: vmCommand(L, opts),
+    ...opts, title, cmd: vmCommand(L, opts), program: L.name,
     env: { ...(L.env || {}), ...(opts.env || {}) },
     run: opts.run ? typed(opts.run) : undefined,
   }, os);

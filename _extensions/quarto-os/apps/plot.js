@@ -62,6 +62,10 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
   return {
     focus: () => root.focus({ preventScroll: true }),
     show: go,
+    menus: {
+      File: () => [{ label: 'Save Plot', disabled: save.disabled, action: () => save.click() }, { label: 'Clear All Plots', disabled: clear.disabled, action: () => clear.click() }],
+      View: () => [{ label: 'Previous Plot', kbd: '←', disabled: prev.disabled, action: () => go(at - 1) }, { label: 'Next Plot', kbd: '→', disabled: next.disabled, action: () => go(at + 1) }],
+    },
     dispose: off,
   };
 }

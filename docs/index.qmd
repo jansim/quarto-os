@@ -327,8 +327,8 @@ plt.plot([1, 4, 2, 3])
   when the page has one (else to a terminal; with neither, a console opens). Python
   snippets are typed in as the REPL expects them, so a block followed by more code needs
   no blank line.
-- **Plots.** A plot made in R, or a matplotlib figure, opens a Plots window, which keeps
-  the earlier plots a click away. R sends a plot after each command that changed it,
+- **Plots.** A plot made in R, or a matplotlib figure, opens a Plots window (in the upper
+  centre, in front), which keeps the earlier plots a click away. R sends a plot after each command that changed it,
   matplotlib after each statement in the console and on `plt.show()` in scripts.
   To show plots in a place of your choice instead, put a Plots window on the page:
   `::: {.os-window app="plot"}`. R's plot size is
@@ -349,7 +349,8 @@ wrap them in a div with `position: relative` and a height (the examples use a sm
 
 ### Desktop
 
-A `.os-desktop` div renders a fake desktop with wallpaper, menubar and dock. Windows
+A `.os-desktop` div renders a fake desktop with wallpaper, menubar and dock. The menubar
+has the focused app's menus (a new window, the app's own actions, window controls). Windows
 nested inside it become floating windows on the desktop:
 
 ````markdown

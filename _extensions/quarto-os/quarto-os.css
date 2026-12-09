@@ -338,6 +338,10 @@ code.qos-run.qos-flash, .qos-run-wrap.qos-flash pre { animation: qos-flash .5s; 
 .qos-mb-app { font-weight: 700; }
 .qos-mb-logo:hover { background: rgba(255,255,255,.2); }
 .qos-mb-logo:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.qos-mb-menus { display: flex; min-width: 0; overflow: hidden; }
+.qos-mb-menu { appearance: none; padding: 4px 9px; border: 0; border-radius: 5px; background: none; color: inherit; font: inherit; cursor: default; }
+.qos-mb-menu:hover, .qos-mb-menu.qos-mb-open { background: rgba(255,255,255,.2); }
+.qos-mb-menu:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
 .qos-mb-right { display: flex; align-items: center; gap: 13px; margin-left: auto; padding-right: 6px; }
 
 .qos-about { padding: 2px 4px 0; font: 13px/1.45 var(--qos-font); text-align: center; white-space: normal; }

@@ -1358,6 +1358,7 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     openFolder: path => ready.then(() => openFolder(path)),
     closeFolder: () => ready.then(() => closeFolder()),
     pickFolder: () => ready.then(() => pickFolder()),
+    menus: MENUS,
     dispose() {
       disposed = true;
       if (picker) picker.close();

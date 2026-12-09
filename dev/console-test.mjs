@@ -38,6 +38,8 @@ const waitText = async (page, sel, re, ms = 60000) => {
     await page.waitForTimeout(200);
   }
 };
+// a click by script: the Plots window opens in the upper centre and can cover what the test clicks
+const press = (page, sel) => page.evaluate(sel => document.querySelector(sel).click(), sel);
 const enter = async (page, id, s) => { // (the Plots window can cover a console: focus it, don't click it)
   await page.evaluate(id => { const w = document.getElementById(id).qosWin; w.focus(); w.instance.focus(); }, id);
   await page.keyboard.type(s, { delay: 5 });
@@ -70,7 +72,9 @@ const count = page => page.evaluate(() => document.querySelector('.qos-app-plot 
   ok(hosts.length === 1 && hosts[0] === 'overlay', 'R: a Plots window opens by itself', JSON.stringify(hosts));
   const src1 = await shown(page, '.qos-app-plot');
   ok(!!src1, 'R: the Plots window shows it');
-  ok(await page.evaluate(() => document.getElementById('rcon').classList.contains('qos-focused')), 'R: the console keeps the focus');
+  ok(await page.evaluate(() => document.querySelector('.qos-app-plot').classList.contains('qos-focused')), 'R: the Plots window takes the focus');
+  const at = await page.evaluate(() => { const r = document.querySelector('.qos-app-plot').getBoundingClientRect(); return { mid: r.left + r.width / 2, top: r.top }; });
+  ok(Math.abs(at.mid - 600) < 2 && at.top < 950 / 3, 'R: it opens in the upper centre', JSON.stringify(at));
   await enter(page, 'rcon', 'abline(h = 5, col = "red")');
   await page.waitForFunction(s => { const i = document.querySelector('.qos-app-plot .qp-view img'); return i && i.src !== s; }, src1, { timeout: 30000 }).catch(() => {});
   ok(await plotCount(page) === 1, 'R: adding to a plot updates it in place', String(await plotCount(page)));
@@ -97,9 +101,9 @@ const count = page => page.evaluate(() => document.querySelector('.qos-app-plot 
   await enter(page, 'pycon', 'plt.show(); len(plt.get_fignums())');
   ok(!!await waitText(page, '#pycon', /^0$/m, 30000), 'Python: plt.show() closes the figures');
 
-  await page.click('code.r.qos-run');
+  await press(page, 'code.r.qos-run');
   ok(!!await waitText(page, '#rcon', /\[1\] 1 2 3/), 'run snippet → R console');
-  await page.click('code.python.qos-run');
+  await press(page, 'code.python.qos-run');
   ok(!!await waitText(page, '#pycon', /^45$/m), 'run snippet → Python console');
   await page.evaluate(() => QuartoOS.run(document.querySelector('#pysnip').textContent, null, 'python'));
   ok(!!await waitText(page, '#pycon', /\[0, 1, 4, 9, 16\]/), 'run block (with a blank line) → Python console');
@@ -118,7 +122,7 @@ const count = page => page.evaluate(() => document.querySelector('.qos-app-plot 
     const btn = page.locator('#code .qv-action');
     await btn.waitFor({ state: 'visible', timeout: 20000 }).catch(() => {});
     ok(await btn.isVisible(), `Code: ${file} has a Run button (${await btn.getAttribute('title').catch(() => '')})`);
-    await btn.click().catch(() => {});
+    await press(page, '#code .qv-action').catch(() => {});
     ok(!!await waitText(page, '#code .qv-term-body', re, 120000), `Code: Run ${file} runs it in the terminal`, await textOf(page, '#code .qv-term-body'));
     ok(await waitPlots(page, n + 1), `Code: Run ${file} shows its plot`);
   }

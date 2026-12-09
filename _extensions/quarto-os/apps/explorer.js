@@ -449,20 +449,32 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
       { label: 'Copy Path', action: () => copyText(path) },
     ], { dark });
   }
+  // the folder's actions: in its context menu and the desktop's menu bar
+  const fileItems = () => [
+    { label: 'New File', disabled: !cwd, action: () => newItem('file') },
+    { label: 'New Folder', kbd: isMac ? '⇧⌘N' : 'Ctrl+Shift+N', disabled: !cwd, action: () => newItem('dir') },
+    '-',
+    { label: 'Open in Terminal', disabled: !cwd, action: () => openInTerminal(cwd) },
+    { label: 'Open Folder in VS Code', disabled: !cwd, action: () => openInCode(cwd, true) },
+  ];
+  const viewItems = () => [
+    { label: showHidden ? 'Hide Hidden Files' : 'Show Hidden Files', kbd: isMac ? '⇧⌘.' : 'Ctrl+Shift+.', action: () => { showHidden = !showHidden; render(); } },
+    { label: view === 'list' ? 'View as Icons' : 'View as List', action: () => setView(view === 'list' ? 'icons' : 'list') },
+    { label: 'Refresh', action: reload },
+  ];
+  const menus = {
+    File: () => [...fileItems(), '-', { label: 'Copy Path', disabled: !cwd, action: () => copyText(cwd) }],
+    View: viewItems,
+    Go: () => [
+      { label: 'Back', disabled: hi <= 0, action: () => goHist(-1) },
+      { label: 'Forward', disabled: hi >= hist.length - 1, action: () => goHist(1) },
+      { label: 'Enclosing Folder', disabled: !cwd || cwd === '/', action: () => go(dirname(cwd)) },
+      '-',
+      { label: 'Home', action: () => go(home) },
+    ],
+  };
   function bgMenu(ev) {
-    showMenu(ev.clientX, ev.clientY, [
-      { label: 'New File', action: () => newItem('file') },
-      { label: 'New Folder', kbd: isMac ? '⇧⌘N' : 'Ctrl+Shift+N', action: () => newItem('dir') },
-      '-',
-      { label: 'Open in Terminal', action: () => openInTerminal(cwd) },
-      { label: 'Open Folder in VS Code', action: () => openInCode(cwd, true) },
-      '-',
-      { label: showHidden ? 'Hide Hidden Files' : 'Show Hidden Files', kbd: isMac ? '⇧⌘.' : 'Ctrl+Shift+.', action: () => { showHidden = !showHidden; render(); } },
-      { label: view === 'list' ? 'View as Icons' : 'View as List', action: () => setView(view === 'list' ? 'icons' : 'list') },
-      { label: 'Refresh', action: reload },
-      '-',
-      { label: 'Copy Path', action: () => copyText(cwd) },
-    ], { dark });
+    showMenu(ev.clientX, ev.clientY, [...fileItems(), '-', ...viewItems(), '-', { label: 'Copy Path', action: () => copyText(cwd) }], { dark });
   }
 
   // ---------------------------------------------------------------- quick look
@@ -518,6 +530,7 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     ready,
     get path() { return cwd; },
     navigate: p => go(p),
+    menus,
     focus() { content.focus({ preventScroll: true }); },
     dispose() {
       disposed = true;
