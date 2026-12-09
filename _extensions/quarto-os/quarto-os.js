@@ -494,17 +494,19 @@ function embedBlocked(u) {
 // `quarto-os: browser: bookmarks:` replaces these (`false` or `[]` for a plain blank page).
 // An entry is a URL, `[Name](url)`, or `{url, title}`; the title defaults to the domain.
 const BOOKMARKS = [
+  // learn & make
   { url: 'https://simson.io/quarto-os/docs/', title: 'Quarto OS Docs' },
   { url: 'https://www.wikipedia.org/', title: 'Wikipedia' },
-  { url: 'https://xkcd.com/', title: 'xkcd' },
   { url: 'https://learngitbranching.js.org/', title: 'Learn Git Branching' },
+  { url: 'https://www.desmos.com/calculator', title: 'Desmos' },
+  { url: 'https://excalidraw.com/', title: 'Excalidraw' },
+  { url: 'https://ourworldindata.org/', title: 'Our World in Data' },
+  // explore & play
   { url: 'https://www.visualcinnamon.com/', title: 'Visual Cinnamon' },
   { url: 'https://embed.windy.com/embed.html?type=map&location=coordinates&metricRain=default&metricTemp=default&metricWind=default&zoom=3&overlay=wind&product=ecmwf&level=surface&lat=36.598&lon=11.602&message=true', title: 'Windy' },
-  { url: 'https://lichess.org/tv/frame', title: 'Lichess TV' },
-  { url: 'https://excalidraw.com/', title: 'Excalidraw' },
   { url: 'https://radio.garden/', title: 'Radio Garden' },
-  { url: 'https://www.desmos.com/calculator', title: 'Desmos' },
-  { url: 'https://ourworldindata.org/', title: 'Our World in Data' }
+  { url: 'https://xkcd.com/', title: 'xkcd' },
+  { url: 'https://lichess.org/tv/frame', title: 'Lichess TV' }
 ];
 const domain = u => { try { return new URL(u, location.href).hostname.replace(/^www\./, ''); } catch (e) { return String(u); } };
 function bookmarks(opts) {
