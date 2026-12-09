@@ -293,7 +293,7 @@ All attributes are optional.
 | | `open` | Comma-separated files (relative to `folder`, else to `~`) opened as tabs |
 | `explorer` | `path` | Start directory |
 | | `hidden` | Show dotfiles such as `.git` (default `true`) |
-| `browser` | `url` | Page shown in the window (see [Limitations](#limitations) for third-party sites) |
+| `browser` | `url`, `bookmarks` | Page shown in the window (see [Limitations](#limitations) for third-party sites). Without a `url` it opens on a start page with the [bookmarks](#document-options) as tiles; `bookmarks=false` leaves it blank |
 | | `controls` | Show the toolbar with back/forward, reload, the address bar and *open in new tab* (default `true`); `false` shows just the page |
 | `r`, `python` | `cwd` | Working directory of the console |
 | | `run` | Code typed into the console once it is ready |
@@ -471,6 +471,11 @@ are optional:
 ```yaml
 quarto-os:
   theme: light            # default window chrome: light | dark
+  browser:
+    bookmarks:            # tiles on a new browser page (false: none)
+      - https://quarto.org                     # labelled with its domain
+      - "[Desmos](https://www.desmos.com/calculator)"
+      - { url: https://excalidraw.com, title: Whiteboard }
   vm:
     asset-base: https://jansim.github.io/quarto-os/vm-assets/
     memory: 512           # guest RAM in MiB
@@ -489,6 +494,7 @@ quarto-os:
 | Option | Default | Meaning |
 |----------|----------|------------------------------------|
 | `theme` | `light` | Default window chrome theme |
+| `browser.bookmarks` | A few favourites | Tiles on the browser's start page, shown in a browser window opened without a `url`: a list of URLs, `[Name](url)` links or `{url, title}` entries; a tile is labelled with its domain unless it has a name. `false` or `[]` leaves new pages blank |
 | `vm.asset-base` | Project-hosted VM assets | Base URL of the files `dev/vm/build.mjs` writes: unkernel runtime, guest image, Monaco and manifest. Relative paths resolve from the Quarto project root; host them with your site for an offline, self-contained build |
 | `vm.memory` | `512` | Guest RAM in MiB (128–2048) |
 | `vm.boot-timeout` | `120000` | Maximum boot time in milliseconds |
