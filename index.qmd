@@ -54,9 +54,6 @@ quarto-os:
 
 ::::: {#desktop .os-desktop height="100vh" title="Quarto OS" folder="~/Desktop"}
 
-[waves.py]{.os-shortcut file="~/demo/waves.py" window="editor"}
-[fit.R]{.os-shortcut file="~/demo/fit.R" window="editor"}
-
 ::: {.os-folder title="Examples"}
 [Content windows](docs/examples/windows.qmd){.os-shortcut window="docs"}
 [Terminals](docs/examples/terminal.qmd){.os-shortcut window="docs"}
@@ -65,6 +62,9 @@ quarto-os:
 [Desktop](docs/examples/desktop.qmd){.os-shortcut window="docs"}
 [Slides](docs/examples/slides.qmd){.os-shortcut window="docs"}
 :::
+
+[waves.py]{.os-shortcut file="~/demo/waves.py" window="editor"}
+[fit.R]{.os-shortcut file="~/demo/fit.R" window="editor"}
 
 [Documentation](docs/index.qmd){.os-shortcut window="docs"}
 
