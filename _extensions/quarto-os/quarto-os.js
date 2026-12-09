@@ -285,6 +285,9 @@ class Win {
       this.emit('focus');
     }
     if (this.desk) this.desk.update();
+    // an iframe in another window that keeps the keyboard focus would get no blur on its next click
+    const a = D.activeElement;
+    if (a && a.tagName === 'IFRAME' && !this.el.contains(a)) a.blur();
     if (!user && this.instance && this.instance.focus) { try { this.instance.focus(); } catch (e) { /* ignore */ } }
   }
 
@@ -1126,6 +1129,11 @@ function init() {
     ['ready', 'slidechanged', 'resize', 'overviewhidden'].forEach(ev => R.on(ev, () => setTimeout(refresh, 30)));
     R.on('slidechanged', () => windows.forEach(w => { if (w.fs && !w.isVisible()) w.exitFS(); }));
   }
+  // clicks inside an iframe never reach the page; the page only sees itself lose focus to it
+  W.addEventListener('blur', () => setTimeout(() => {
+    const a = D.activeElement, w = a && a.tagName === 'IFRAME' && a.closest('.qos-window');
+    if (w && w.qosWin && w.qosWin !== focused) w.qosWin.focus(true);
+  }));
   W.addEventListener('load', refresh);
   W.addEventListener('resize', () => windows.forEach(w => { if (w.host.type === 'overlay') w.fit(); }));
   if (config.vm && config.vm.autoboot) vm().catch(err => console.error('[quarto-os] VM', err));
