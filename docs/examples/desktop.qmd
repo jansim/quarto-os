@@ -1,5 +1,7 @@
 ---
 title: "Desktop"
+aliases:
+  - /examples/desktop.html
 subtitle: "A fake desktop with wallpaper, menubar and dock — launch as many windows as you like."
 quarto-os:
   vm:

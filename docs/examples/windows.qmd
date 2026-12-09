@@ -1,5 +1,7 @@
 ---
 title: "Content windows"
+aliases:
+  - /examples/windows.html
 subtitle: "Wrap anything you can write in Markdown — images, video, code, callouts — in a macOS-style window."
 ---
 

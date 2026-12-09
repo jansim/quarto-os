@@ -1,12 +1,14 @@
 project:
   type: website
   output-dir: _site
-  # Only the docs site is rendered. dev/ and README.md are not part of it.
+  # Only the site is rendered: the desktop (index.qmd) and the docs (docs/).
+  # dev/ and README.md are not part of it.
   render:
     - index.qmd
-    - examples/*.qmd
+    - docs/index.qmd
+    - docs/examples/*.qmd
   resources:
-    - examples/assets/
+    - docs/examples/assets/
     - vm-assets/
 
 website:
@@ -14,35 +16,36 @@ website:
   description: "macOS-style windows, a fake desktop and a real Linux VM (terminal, VS Code, file explorer) for Quarto documents, websites and slides."
   site-url: https://jansim.github.io/quarto-os/
   repo-url: https://github.com/jansim/quarto-os
-  favicon: examples/assets/favicon.svg
+  favicon: docs/examples/assets/favicon.svg
   page-navigation: true
   navbar:
-    logo: examples/assets/favicon.svg
+    logo: docs/examples/assets/favicon.svg
+    logo-href: /docs/index.qmd
     left:
-      - text: "Home"
-        href: index.qmd
+      - text: "Docs"
+        href: docs/index.qmd
       - text: "Examples"
         menu:
           - text: "Content windows"
-            href: examples/windows.qmd
+            href: docs/examples/windows.qmd
           - text: "Terminals"
-            href: examples/terminal.qmd
+            href: docs/examples/terminal.qmd
           - text: "R & Python"
-            href: examples/consoles.qmd
+            href: docs/examples/consoles.qmd
           - text: "Git lesson"
-            href: examples/git-lesson.qmd
+            href: docs/examples/git-lesson.qmd
           - text: "Desktop"
-            href: examples/desktop.qmd
+            href: docs/examples/desktop.qmd
           - text: "Slides (reveal.js)"
-            href: examples/slides.qmd
+            href: docs/examples/slides.qmd
       - text: "Reference"
-        href: index.qmd#reference
+        href: docs/index.qmd#reference
     right:
       - icon: github
         href: https://github.com/jansim/quarto-os
         aria-label: "quarto-os on GitHub"
   page-footer:
-    left: "Quarto OS · VM powered by [unkernel](https://github.com/pithings/unkernel) — see [licensing](/index.qmd#licensing)"
+    left: "Quarto OS · VM powered by [unkernel](https://github.com/pithings/unkernel) — see [licensing](/docs/index.qmd#licensing)"
     right: "Built with [Quarto](https://quarto.org)"
 
 format:

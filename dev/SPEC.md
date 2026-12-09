@@ -37,11 +37,12 @@ dev/vm/build.mjs          vm     (builds vm-assets/: unkernel runtime, guest ima
 dev/                      test harnesses (prefix your files: vm-*, core-*, apps-*)
 dev/server.mjs            shared static server WITH COOP/COEP headers + Range
                           support: `node dev/server.mjs <root> <port>`
-_quarto.yml, index.qmd, examples/, .github/workflows/, README.md   docs
+_quarto.yml, index.qmd, docs/, .github/workflows/, README.md   site
 ```
 
 The repo root is itself a Quarto website project (so `_extensions/` is found);
-it renders `index.qmd` and `examples/*.qmd` to `_site/` for GitHub Pages.
+it renders `index.qmd` (the home page: a full-screen desktop), `docs/index.qmd` and
+`docs/examples/*.qmd` to `_site/` for GitHub Pages.
 
 ## Authoring syntax (handled by quarto-os.lua)
 

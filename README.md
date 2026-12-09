@@ -6,9 +6,9 @@ explorer — inside HTML documents, websites and reveal.js slides. Built for tea
 show `git` in a terminal next to an explorer that displays `.git` and an editor with
 source control, all running in the reader's browser.
 
-**Examples & docs: <https://jansim.github.io/quarto-os/>**
+**Try it: <https://jansim.github.io/quarto-os/>** (a desktop in your browser) · **Docs: <https://jansim.github.io/quarto-os/docs/>**
 
-![Quarto OS: windows, a terminal, VS Code and an explorer on one page](examples/assets/screenshot.png)
+![Quarto OS: windows, a terminal, VS Code and an explorer on one page](docs/examples/assets/screenshot.png)
 
 - **Content windows** around any Markdown: images, video, code, callouts — inline,
   side by side, or floating and draggable; light and dark chrome.
@@ -71,7 +71,7 @@ Click to run: `python3 --version`{.os-run target="shell"}
 
 ::: {.os-desktop height="520px"}
 [fit.R]{.os-shortcut file="~/repo/fit.R" window="editor"}
-[The docs](index.qmd){.os-shortcut window="web"}
+[The docs](docs/index.qmd){.os-shortcut window="web"}
 :::
 ````
 
@@ -114,7 +114,7 @@ app; they take any window attribute, plus:
 
 On a desktop, shortcuts line up in a column of icons; a `::: {.os-folder title="Examples"}`
 div groups shortcuts into a folder icon that opens a window listing them. A Markdown link
-(`[Docs](index.qmd){.os-shortcut}`) opens its page in a browser window.
+(`[Docs](docs/index.qmd){.os-shortcut}`) opens its page in a browser window.
 
 ### Document options
 
@@ -136,7 +136,7 @@ quarto-os:
       mkdir -p ~/repo
 ```
 
-The full reference is on the [docs site](https://jansim.github.io/quarto-os/#reference).
+The full reference is on the [docs site](https://jansim.github.io/quarto-os/docs/#reference).
 
 ## How it works
 
@@ -176,14 +176,15 @@ The full reference is on the [docs site](https://jansim.github.io/quarto-os/#ref
 Limitations: needs a browser with
 [JSPI](https://github.com/WebAssembly/js-promise-integration) (Chrome/Edge 137+,
 Firefox 153+, Safari 27+). Uncached files of the image need the asset host. See the
-[docs](https://jansim.github.io/quarto-os/#limitations).
+[docs](https://jansim.github.io/quarto-os/docs/#limitations).
 
 ## Development
 
 ```
 _extensions/quarto-os/   the extension (Lua filter, core JS/CSS, apps/, vm/, vendor/)
-examples/                example pages (rendered to GitHub Pages)
-index.qmd, _quarto.yml   docs site
+index.qmd                the site's home page: a full-screen desktop
+docs/                    docs (docs/index.qmd) and example pages (docs/examples/)
+_quarto.yml              site config (rendered to GitHub Pages)
 dev/vm/                  VM asset build (unkernel runtime, guest image, Monaco)
 dev/                     test harnesses and a static dev server
 ```

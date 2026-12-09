@@ -1,5 +1,7 @@
 ---
 title: "Quarto OS in slides"
+aliases:
+  - /examples/slides.html
 subtitle: "Windows, live terminals and a desktop — in reveal.js"
 format:
   revealjs:
@@ -160,7 +162,7 @@ Each button opens a **new** floating window on *this* slide:
 
 - Docs & install: [jansim.github.io/quarto-os](https://jansim.github.io/quarto-os/)
 - Source: [github.com/jansim/quarto-os](https://github.com/jansim/quarto-os)
-- This deck's source: [`examples/slides.qmd`](https://github.com/jansim/quarto-os/blob/main/examples/slides.qmd)
+- This deck's source: [`docs/examples/slides.qmd`](https://github.com/jansim/quarto-os/blob/main/docs/examples/slides.qmd)
 
 ```bash
 quarto add jansim/quarto-os
