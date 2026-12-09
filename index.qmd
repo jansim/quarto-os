@@ -102,8 +102,8 @@ just changed — including hidden ones like `.git`.
 
 ::: {.feature}
 ### Desktops, docks & slides
-A fake desktop with menubar and dock, launch buttons, clickable run snippets and
-full reveal.js support.
+A fake desktop with menubar, dock and shortcut icons, launch buttons and links,
+clickable run snippets and full reveal.js support.
 :::
 
 :::
@@ -275,9 +275,9 @@ All attributes are optional.
 | `app` | `content` (default; wraps the div's Markdown), `terminal`, `vscode`, `explorer`, `browser`, the consoles `r` and `python`, or `plot` |
 | `title` | Title bar text (default: the app's name) |
 | `width`, `height` | Any CSS length (`420px`, `60%`, `50vh`); bare numbers mean pixels |
-| `x`, `y` | Position in pixels when the window floats (inside a desktop, a slide, or with `float=true`) |
+| `x`, `y` | Position when the window floats (inside a desktop, a slide, or with `float=true`): pixels, or any CSS length such as `40%` or `max(220px, 30%)` |
 | `float` | `true` → absolutely positioned and draggable over its container instead of in the text flow |
-| `#id` | An id, e.g. `{#t1 .os-window …}`; used as `target` by run snippets and launchers |
+| `#id` | An id, e.g. `{#t1 .os-window …}`; used as `target` by run snippets and launchers, and as `window` by [links and shortcuts](#shortcuts) |
 | `theme` | `light` or `dark` window chrome (default from the document option `quarto-os: theme`) |
 | `state` | `normal`, `minimized` or `maximized` (inside a desktop) |
 
@@ -367,20 +367,54 @@ nested inside it become floating windows on the desktop:
 | `menubar` | `true`/`false` — show the menubar (default `true`) |
 | `title` | App name shown in the menubar |
 | `wallpaper` | Background image URL |
+| `shortcuts` | Side of the desktop its [shortcuts](#shortcuts) line up on: `left` (default) or `right` |
 
-### Launchers
+### Launchers, links and shortcuts {#shortcuts}
 
-A span with the class `.os-launch` becomes a button. Each click opens a **new** window;
-any window attribute can be given:
+Three spans open apps. They take the same attributes and differ only in how they look:
+
+| Class | Looks like |
+|----------|------------------------------------------|
+| `.os-launch` | a button with the app's icon |
+| `.os-link` | a link with a small icon in front |
+| `.os-shortcut` | a desktop icon: a large icon above its label. Inside a `.os-desktop` the shortcuts line up in a column, like files on a desktop |
 
 ```markdown
 [New terminal]{.os-launch app="terminal" target="desk" cwd="~/repo"}
-[Edit the README]{.os-launch app="vscode" folder="~/repo" open="README.md"}
+[Edit the README]{.os-link app="vscode" folder="~/repo" open="README.md"}
+[analysis.py]{.os-shortcut file="~/demo/analysis.py"}
+[The docs](docs/index.qmd){.os-shortcut window="docs"}
 ```
 
-Where does the window go? With `target`, into that desktop. Without it: inside a
-reveal.js slide → floating on that slide; otherwise into the page's desktop if there is
-exactly one; otherwise floating over the page.
+Any window attribute can be given, plus these:
+
+| Attribute | Meaning |
+|----------|------------------------------------------|
+| `app` | The app to open. When it is missing it follows from what is given: `file` → `vscode`, a link target or `url` → `browser`, `path` → `explorer`, otherwise `terminal` |
+| `file` | A file of the VM to open in the editor: `~/…` or absolute (else relative to `folder`, or to `~`). Its folder becomes the workspace, unless `folder` says otherwise |
+| `window` | The id of a window to reuse. If it is open, a browser window goes to the link, the editor opens `file`, the file explorer goes to `path`, and a terminal or console runs `run`. If it isn't (or was closed), a new window opens with that id |
+| `target` | The desktop to open the window on (see below) |
+| `icon` | Override the icon: an app name (`terminal`, `vscode`, `explorer`, `browser`, `r`, `python`, `plot`, `content`) or the path of an image. By default the icon says what opens: a `file` shows a document badged with its type (`.py`, `.R`, `.qmd`, `.csv`, …), a link a web page, a `path` a folder, anything else the app's icon |
+| `external` | `true` → an ordinary link that opens in a new tab (for sites that refuse to be framed, such as GitHub) |
+
+A div with the class `.os-folder` groups shortcuts into a folder: it shows as a folder
+icon, and a click opens a window that lists them (attributes: `title`, and `width`,
+`height`, `x`, `y`, `theme` for that window):
+
+```markdown
+::: {.os-folder title="Examples"}
+[Terminals](examples/terminal.qmd){.os-shortcut window="docs"}
+[Git lesson](examples/git-lesson.qmd){.os-shortcut window="docs"}
+:::
+```
+
+With a link (`[label](url){.os-shortcut}`), the URL is the page the browser window
+shows. Quarto resolves `.qmd` targets as usual, and the link still works in formats
+without JavaScript; <kbd>Ctrl</kbd>/<kbd>⌘</kbd>-click opens it in a new tab.
+
+Where does a new window go? With `target`, into that desktop. Without it: inside a
+desktop → on that desktop; inside a reveal.js slide → floating on that slide; otherwise
+into the page's desktop if there is exactly one; otherwise floating over the page.
 
 ### Run snippets
 

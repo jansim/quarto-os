@@ -224,6 +224,30 @@
 .qos-launch:active { transform: translateY(1px); background: #ececef; }
 .qos-launch:focus-visible { outline: 2px solid var(--qos-accent); outline-offset: 2px; }
 
+/* links: the same, as a link with the app's (or file's) icon in front */
+.qos-link { display: inline; margin: 0; padding: 0; border: 0; background: none; color: var(--bs-link-color, var(--qos-accent)); font: inherit; text-align: inherit; text-decoration: underline; text-decoration-color: rgba(127,127,127,.5); text-underline-offset: .18em; cursor: pointer; }
+.qos-link::before { content: ""; display: inline-block; width: 1.15em; height: 1.15em; margin-right: .28em; vertical-align: -.22em; background: var(--qos-launch-icon) center / contain no-repeat; }
+.qos-link:hover { text-decoration-color: currentColor; }
+.qos-link:focus-visible { outline: 2px solid var(--qos-accent); outline-offset: 2px; border-radius: 3px; }
+
+/* shortcuts: an icon above its label; on a desktop they line up in a column of icons */
+.qos-shortcut { display: inline-flex; flex-direction: column; align-items: center; gap: 3px; box-sizing: border-box; width: 100px; margin: 2px; padding: 6px 2px 4px; border: 0; border-radius: 8px; background: none; color: inherit; font: 500 12px/1.25 var(--qos-font); text-align: center; text-decoration: none; vertical-align: top; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.qos-shortcut:hover { color: inherit; }
+.qos-sc-icon { width: 54px; height: 54px; padding: 3px; border-radius: 11px; object-fit: contain; filter: drop-shadow(0 2px 3px rgba(0,0,0,.22)); transition: transform .12s, background-color .12s; }
+.qos-sc-label { display: -webkit-box; max-width: 100%; padding: 1px 3px; overflow: hidden; border-radius: 4px; overflow-wrap: break-word; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.qos-shortcut:hover .qos-sc-icon { background-color: rgba(127,127,127,.2); }
+.qos-shortcut:active .qos-sc-icon { transform: scale(.93); }
+.qos-shortcut:focus { outline: none; }
+.qos-shortcut:focus-visible .qos-sc-icon, .qos-shortcut:active .qos-sc-icon { background-color: rgba(127,127,127,.3); }
+.qos-shortcut:focus-visible .qos-sc-label { background: var(--qos-accent); color: #fff; text-shadow: none; }
+.qos-shortcuts { position: absolute; top: 10px; bottom: calc(var(--qos-dock-space) + 2px); left: 6px; z-index: 1; display: flex; flex-flow: column wrap; align-content: flex-start; pointer-events: none; }
+.qos-shortcuts.qos-sc-right { right: 6px; left: auto; flex-wrap: wrap-reverse; }
+.qos-nodock .qos-shortcuts { bottom: 8px; }
+.qos-body.qos-folder-body { padding: 10px 8px; }
+.qos-folder-items { display: flex; flex-wrap: wrap; align-content: flex-start; }
+.qos-folder-items > .qos-shortcut { margin: 0 2px 4px; color: var(--qos-fg); }
+.qos-shortcuts > .qos-shortcut { margin: 0 0 2px; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.65); pointer-events: auto; }
+
 code.qos-run { position: relative; padding-left: 1.45em !important; border-radius: 4px; cursor: pointer; transition: background-color .15s, box-shadow .15s; }
 code.qos-run::before { content: ""; position: absolute; left: .5em; top: 50%; width: .55em; height: .62em; background: var(--qos-accent); clip-path: polygon(0 0, 100% 50%, 0 100%); transform: translateY(-50%); }
 code.qos-run:hover, code.qos-run:focus-visible { outline: none; background-color: rgba(10,124,255,.12) !important; box-shadow: 0 0 0 1px rgba(10,124,255,.35); }
@@ -369,8 +393,9 @@ code.qos-run.qos-flash, .qos-run-wrap.qos-flash pre { animation: qos-flash .5s; 
 .reveal .qos-window :is(h1, h2, h3, h4) { margin: 0 0 .5em; }
 .reveal :is(.qos-titlebar, .qos-menubar, .qos-dock, .qos-urlbar) { line-height: 1; }
 .reveal .slides section .qos-launch { font-size: .6em; }
+.reveal .slides section .qos-shortcut { font-size: 12px; }
 .reveal .qos-runbtn { font-size: 15px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .qos-window, .qos-window *, .qos-desktop *, .qos-launch, .qos-runbtn { transition: none !important; animation: none !important; }
+  .qos-window, .qos-window *, .qos-desktop *, .qos-launch, .qos-shortcut *, .qos-runbtn { transition: none !important; animation: none !important; }
 }

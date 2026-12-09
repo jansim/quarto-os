@@ -5,6 +5,9 @@
     ::: {.os-window ...} / ::: {.os-desktop ...}  -> <div class="qos-window|qos-desktop" data-qos-opts='{…}'>
     {{< os APP key=val >}}                          -> <div class="qos-window" data-qos-opts='{…}'>
     [label]{.os-launch ...}                        -> <button class="qos-launch" data-qos-opts='{…}'>
+    [label]{.os-link ...} / [label](url){.os-link}   -> <button|a class="qos-link" data-qos-opts='{…}'>
+    [label]{.os-shortcut ...} / [label](url){…}    -> <button|a class="qos-shortcut" …> (desktop icon)
+    ::: {.os-folder title="…"} shortcuts :::       -> <div class="qos-folder" data-qos-opts='{…}'> (a folder icon)
     `cmd`{.os-run target=id} / ```{.os-run}       -> class "qos-run" + data-qos-target
   and adds the JSON config (`quarto-os:` YAML, camelCase keys + usesVM), the
   html dependency. The VM (unkernel) needs no cross-origin isolation.
@@ -331,6 +334,12 @@ local function Div(el)
     note_dock(opts.dock)
     ensure_dep()
     return os_element("desktop", opts, el.identifier, other_classes(cls, "os-desktop", "qos-desktop"), guard_content(el.content))
+  elseif cls:includes("os-folder") then
+    -- a folder of shortcuts: an icon that opens a window listing them
+    if not is_html() then return el.content end
+    ensure_dep()
+    return pandoc.Div(el.content, pandoc.Attr(el.identifier, other_classes(cls, "os-folder", "qos-folder"),
+      { ["data-qos-opts"] = json(attr_table(el.attributes)) }))
   end
   -- windows produced by the shortcode
   if cls:includes("qos-window") and el.attributes["data-qos-opts"] then
@@ -339,14 +348,34 @@ local function Div(el)
   end
 end
 
-local function Span(el)
-  if not el.classes:includes("os-launch") then return nil end
-  if not is_html() then return el.content end
-  local opts = attr_table(el.attributes)
-  opts.app = opts.app or "terminal"
-  note_app(opts.app, opts)
+-- Launchers, links and desktop shortcuts: three looks for one thing, a control that
+-- opens an app. `app` defaults from what is given: `file` -> vscode, a link's URL or
+-- `url` -> browser, `path` -> explorer, else terminal.
+local LAUNCH = { ["os-launch"] = "qos-launch", ["os-link"] = "qos-link", ["os-shortcut"] = "qos-shortcut" }
+
+local function launch_kind(classes)
+  for k, v in pairs(LAUNCH) do if classes:includes(k) then return k, v end end
+end
+
+local function launch_opts(attributes, href)
+  local opts = attr_table(attributes)
+  if not opts.app then
+    if opts.file then opts.app = "vscode"
+    elseif href or opts.url then opts.app = "browser"
+    elseif opts.path then opts.app = "explorer"
+    else opts.app = "terminal" end
+  end
+  if opts.external ~= "true" then note_app(opts.app, opts) end
   ensure_dep()
-  local classes = table.concat(other_classes(el.classes, "os-launch", "qos-launch"), " ")
+  return opts
+end
+
+local function Span(el)
+  local kind, cls = launch_kind(el.classes)
+  if not kind then return nil end
+  if not is_html() then return el.content end
+  local opts = launch_opts(el.attributes)
+  local classes = table.concat(other_classes(el.classes, kind, cls), " ")
   local idattr = el.identifier ~= "" and (' id="' .. html_attr(el.identifier) .. '"') or ""
   local out = pandoc.Inlines({ pandoc.RawInline("html",
     '<button type="button" class="' .. html_attr(classes) .. '"' .. idattr ..
@@ -354,6 +383,23 @@ local function Span(el)
   out:extend(el.content)
   out:insert(pandoc.RawInline("html", "</button>"))
   return out
+end
+
+-- A link stays a link (Quarto still resolves `.qmd` targets, and it works without
+-- JavaScript); its attributes move into data-qos-opts.
+local function Link(el)
+  local kind, cls = launch_kind(el.classes)
+  if not kind then return nil end
+  if not is_html() then
+    el.classes = other_classes(el.classes, kind, nil)
+    el.attributes = {}
+    return el
+  end
+  local opts = launch_opts(el.attributes, el.target)
+  local attrs = { ["data-qos-opts"] = json(opts) }
+  if opts.external == "true" then attrs.target = "_blank"; attrs.rel = "noopener" end
+  el.attr = pandoc.Attr(el.identifier, other_classes(el.classes, kind, cls), attrs)
+  return el
 end
 
 local function run_el(el)
@@ -403,6 +449,7 @@ end
 return {
   Div = Div,
   Span = Span,
+  Link = Link,
   Code = run_el,
   CodeBlock = run_el,
   Pandoc = Pandoc,

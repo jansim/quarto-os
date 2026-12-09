@@ -144,6 +144,10 @@ const STATUS_WORD = { M: 'Modified', A: 'Index Added', D: 'Deleted', R: 'Renamed
 let uriSeq = 0;
 
 // ================================================================== mount
+// Monaco rejects pending work (word highlights, hovers) with a "Canceled" error when an
+// editor switches models; that is expected and harmless, so keep it out of the console.
+window.addEventListener('unhandledrejection', e => { const r = e.reason; if (r && r.name === 'Canceled' && r.message === 'Canceled') e.preventDefault(); });
+
 export async function mount(win, opts = {}, os = window.QuartoOS) {
   await loadAppCSS(os);
   const root = mountRoot(win, 'qos-vscode');
@@ -1346,7 +1350,7 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
   return {
     ready,
     get folder() { return folder; },
-    openFile: (path, o) => ready.then(() => openFile(path, { preview: false, ...o })),
+    openFile: (path, o) => ready.then(() => openFile(/^[~/]/.test(path) ? path : join(folder || home, path), { preview: false, ...o })),
     save: () => save(active),
     focus() { if (editor && active && active.kind === 'file') editor.focus(); else treeEl.focus(); },
     toggleTerminal: f => togglePanel(f),
