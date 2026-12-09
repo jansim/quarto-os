@@ -1,7 +1,7 @@
 ---
 title: "Quarto OS"
 pagetitle: "Quarto OS — windows, desktops and a real Linux VM for Quarto"
-description: "A Quarto extension that renders macOS-style windows, a fake desktop and a real Linux VM (terminal, VS Code, file explorer) right inside your documents, websites and slides."
+description: "A Quarto extension that renders macOS-style windows, a fake desktop and a real Linux VM (terminal, Code, file explorer) right inside your documents, websites and slides."
 toc-title: "On this page"
 ---
 
@@ -73,7 +73,7 @@ $ quarto preview lesson.qmd
 
 **Quarto OS** renders macOS-style windows — title bar with traffic lights, rounded
 corners, soft shadows — around anything you write in Markdown: images, videos, code,
-callouts. And it ships *apps*: a **terminal**, a **VS Code**-like editor and a
+callouts. And it ships *apps*: a **terminal**, a **Code** editor and a
 **Finder**-like file explorer, all connected to **one real Linux VM running in the
 reader's browser**. No server, no accounts, nothing to install for your students.
 
@@ -97,7 +97,7 @@ once; other tools install the first time you type them.
 :::
 
 ::: {.feature}
-### VS Code & Explorer
+### Code & Explorer
 A Monaco-based editor and a file explorer that show the *same* files your terminal
 just changed — including hidden ones like `.git`.
 :::
@@ -123,7 +123,7 @@ attaches to the same machine.
 **Welcome!** This desktop is written in Markdown. Try to:
 
 - **drag** a window by its title bar,
-- click the **dock** to open a terminal, VS Code, the explorer or a browser,
+- click the **dock** to open a terminal, Code, the explorer or a browser,
 - open **several** terminals — they all share one VM.
 :::
 
@@ -134,7 +134,7 @@ attaches to the same machine.
 :::
 
 [New terminal]{.os-launch app="terminal" target="home-desk" cwd="~"}
-[Open VS Code]{.os-launch app="vscode" target="home-desk" folder="~"}
+[Open Code]{.os-launch app="code" target="home-desk" folder="~"}
 [Open Explorer]{.os-launch app="explorer" target="home-desk" path="~"}
 
 ## Examples {#examples}
@@ -165,7 +165,7 @@ runs `.R` and `.py` files.
 ::: {.example-card}
 [Git lesson](examples/git-lesson.qmd)
 
-A complete instructor-style lesson: terminal, Explorer (with `.git`) and VS Code side
+A complete instructor-style lesson: terminal, Explorer (with `.git`) and Code side
 by side.
 :::
 
@@ -263,7 +263,7 @@ slides:
 :::
 
 {{{< os terminal title="bash" height="300px" >}}}
-{{{< os vscode folder="~/repo" open="README.md" >}}}
+{{{< os code folder="~/repo" open="README.md" >}}}
 {{{< os explorer path="~" >}}}
 {{{< os browser url="https://quarto.org" >}}}
 ````
@@ -274,7 +274,7 @@ All attributes are optional.
 
 | Attribute | Meaning |
 |----------|------------------------------------------|
-| `app` | `content` (default; wraps the div's Markdown), `terminal`, `vscode`, `explorer`, `browser`, the consoles `r` and `python`, or `plot` |
+| `app` | `content` (default; wraps the div's Markdown), `terminal`, `code`, `explorer`, `browser`, the consoles `r` and `python`, or `plot` |
 | `title` | Title bar text (default: the app's name) |
 | `width`, `height` | Any CSS length (`420px`, `60%`, `50vh`); bare numbers mean pixels |
 | `x`, `y` | Position when the window floats (inside a desktop, a slide, or with `float=true`): pixels, or any CSS length such as `40%` or `max(220px, 30%)` |
@@ -289,7 +289,7 @@ All attributes are optional.
 |----------|----------|------------------------------------|
 | `terminal` | `cwd` | Working directory the shell starts in |
 | | `run` | Command typed after the shell has started; `;`-separated commands are fine |
-| `vscode` | `folder` | Workspace root shown in the editor's file tree. Without it VS Code starts with no folder open, and the reader picks one with **Open Folder** in a Finder-style panel |
+| `code` | `folder` | Workspace root shown in the editor's file tree. Without it Code starts with no folder open, and the reader picks one with **Open Folder** in a Finder-style panel |
 | | `open` | Comma-separated files (relative to `folder`, else to `~`) opened as tabs |
 | `explorer` | `path` | Start directory |
 | | `hidden` | Show dotfiles such as `.git` (default `true`) |
@@ -354,7 +354,7 @@ has the focused app's menus (a new window, the app's own actions, window control
 nested inside it become floating windows on the desktop:
 
 ````markdown
-::: {#desk .os-desktop height="520px" dock="terminal,vscode,explorer"}
+::: {#desk .os-desktop height="520px" dock="terminal,code,explorer"}
 
 ::: {.os-window app="terminal" x=40 y=40 width=520 height=300}
 :::
@@ -366,7 +366,7 @@ nested inside it become floating windows on the desktop:
 |----------|------------------------------------------|
 | `#id` | Id used as `target` by launchers |
 | `height` | Desktop height (default `480px`) |
-| `dock` | Comma-separated apps shown in the dock (default `terminal,vscode,explorer,browser`; `r` and `python` can be added); each click opens a new instance |
+| `dock` | Comma-separated apps shown in the dock (default `terminal,code,explorer,browser`; `r` and `python` can be added); each click opens a new instance |
 | `menubar` | `true`/`false` — show the menubar (default `true`) |
 | `title` | App name shown in the menubar |
 | `wallpaper` | Background image URL |
@@ -385,7 +385,7 @@ Three spans open apps. They take the same attributes and differ only in how they
 
 ```markdown
 [New terminal]{.os-launch app="terminal" target="desk" cwd="~/repo"}
-[Edit the README]{.os-link app="vscode" folder="~/repo" open="README.md"}
+[Edit the README]{.os-link app="code" folder="~/repo" open="README.md"}
 [analysis.py]{.os-shortcut file="~/demo/analysis.py"}
 [The docs](docs/index.qmd){.os-shortcut window="docs"}
 ```
@@ -394,11 +394,11 @@ Any window attribute can be given, plus these:
 
 | Attribute | Meaning |
 |----------|------------------------------------------|
-| `app` | The app to open. When it is missing it follows from what is given: `file` → `vscode`, a link target or `url` → `browser`, `path` → `explorer`, otherwise `terminal` |
+| `app` | The app to open. When it is missing it follows from what is given: `file` → `code`, a link target or `url` → `browser`, `path` → `explorer`, otherwise `terminal` |
 | `file` | A file of the VM to open in the editor: `~/…` or absolute (else relative to `folder`, or to `~`). Its folder becomes the workspace, unless `folder` says otherwise |
 | `window` | The id of a window to reuse. If it is open, a browser window goes to the link, the editor opens `file`, the file explorer goes to `path`, and a terminal or console runs `run`. If it isn't (or was closed), a new window opens with that id |
 | `target` | The desktop to open the window on (see below) |
-| `icon` | Override the icon: an app name (`terminal`, `vscode`, `explorer`, `browser`, `r`, `python`, `plot`, `content`) or the path of an image. By default the icon says what opens: a `file` shows a document badged with its type (`.py`, `.R`, `.qmd`, `.csv`, …), a link a web page, a `path` a folder, anything else the app's icon |
+| `icon` | Override the icon: an app name (`terminal`, `code`, `explorer`, `browser`, `r`, `python`, `plot`, `content`) or the path of an image. By default the icon says what opens: a `file` shows a document badged with its type (`.py`, `.R`, `.qmd`, `.csv`, …), a link a web page, a `path` a folder, anything else the app's icon |
 | `external` | `true` → an ordinary link that opens in a new tab (for sites that refuse to be framed, such as GitHub) |
 
 A div with the class `.os-folder` groups shortcuts into a folder: it shows as a folder

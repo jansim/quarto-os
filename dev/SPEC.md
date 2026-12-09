@@ -8,11 +8,11 @@ follow it so the pieces can be developed independently.
 A Quarto extension (`_extensions/quarto-os/`) that renders macOS-style windows
 (title bar with traffic lights, rounded corners, soft shadows) in HTML docs,
 websites and reveal.js slides. Windows hold arbitrary content (images, video,
-code blocks, markdown) or "apps": a terminal, a VS Code-like editor and a
+code blocks, markdown) or "apps": a terminal, a Code editor and a
 Finder-like file explorer, all backed by ONE shared headless Linux VM per page
 (unkernel: a Linux kernel compiled to WebAssembly). Optional fake desktop (wallpaper, menubar, dock) that launches windows,
 multiple instances of the same app allowed. Built for teaching (e.g. git in
-the terminal + VS Code + explorer showing `.git`).
+the terminal + Code + explorer showing `.git`).
 
 Bundle size matters: the core (`quarto-os.js` + `quarto-os.css`) must stay
 small (target < 60 KB unminified total) and is the only thing loaded on every
@@ -29,7 +29,7 @@ _extensions/quarto-os/
   quarto-os.css           core
   apps/terminal.js        apps   (ES module)
   apps/explorer.js        apps   (ES module)
-  apps/vscode.js          apps   (ES module)
+  apps/code.js          apps   (ES module)
   apps/apps.css           apps   (lazy-loaded by the apps themselves)
   vendor/xterm/...        apps   (xterm.js + fit addon + css, vendored)
   vm/vm.js                vm     (ES module)
@@ -65,7 +65,7 @@ print("hi")
 :::
 
 {{< os terminal title="bash" height="300px" >}}
-{{< os vscode folder="~/repo" open="README.md" >}}
+{{< os code folder="~/repo" open="README.md" >}}
 {{< os explorer path="~" >}}
 {{< os browser url="https://quarto.org" >}}
 ````
@@ -74,7 +74,7 @@ Window attributes (all optional):
 
 | attr | meaning |
 |---|---|
-| `app` | `content` (default; wraps the div's markdown), `terminal`, `vscode`, `explorer`, `browser` |
+| `app` | `content` (default; wraps the div's markdown), `terminal`, `code`, `explorer`, `browser` |
 | `title` | title bar text (default: app title) |
 | `width`, `height` | CSS lengths; bare numbers mean px |
 | `x`, `y` | position when floating (inside a desktop, a slide, or `float=true`): px or any CSS length |
@@ -83,7 +83,7 @@ Window attributes (all optional):
 | `theme` | `light` / `dark` chrome for this window |
 | `state` | `normal` / `minimized` / `maximized` (desktop only) |
 | terminal | `cwd`, `run` (command typed after the shell starts; `;`-separated ok) |
-| vscode | `folder` (workspace root; absent → no folder open), `open` (comma-separated files relative to folder, else `~`) |
+| code | `folder` (workspace root; absent → no folder open), `open` (comma-separated files relative to folder, else `~`) |
 | explorer | `path` (start dir), `hidden` (`true` shows dotfiles; default true) |
 | browser | `url`, `controls` (`false` → no toolbar: back/forward, reload, address bar, open in new tab; default true) |
 
@@ -92,13 +92,13 @@ Paths may start with `~` (= VM home, `/home/user`).
 ### Desktop
 
 ````markdown
-::: {.os-desktop #desk height="520px" dock="terminal,vscode,explorer" wallpaper="..."}
+::: {.os-desktop #desk height="520px" dock="terminal,code,explorer" wallpaper="..."}
 ::: {.os-window app="terminal" x=40 y=40 width=520 height=300}
 :::
 :::
 ````
 
-`height` default `480px`; `dock` default `terminal,vscode,explorer,browser`;
+`height` default `480px`; `dock` default `terminal,code,explorer,browser`;
 `menubar` default `true`; `title` = app name shown in the menubar; `shortcuts`
 `left` (default) / `right` = side of the shortcut icon column.
 The menubar shows the focused window's menus: File (New Window, except for Plots;
@@ -119,11 +119,11 @@ Nested `.os-window`s become floating windows inside the desktop.
 - `.os-launch` (button), `.os-link` (link), `.os-shortcut` (icon above a label) all
   open an app with window attributes, plus `file` (VM file for the editor: sets
   `folder` = its directory, `open` = the file), `window` (id of a window to reuse:
-  browser → `navigate(url)`, vscode → `openFile`, explorer → `navigate(path)`,
+  browser → `navigate(url)`, code → `openFile`, explorer → `navigate(path)`,
   terminal/console → `run`; else open a new window with that id), `icon` (app name or
   image URL; default: file-type document for `file`, web page for a URL, folder for
   `path`, else the app icon), `external=true` (plain link, new tab).
-  `app` defaults: `file` → vscode, link href / `url` → browser, `path` → explorer,
+  `app` defaults: `file` → code, link href / `url` → browser, `path` → explorer,
   else terminal. On a Link the href is the URL (Ctrl/⌘-click keeps browser behaviour).
   `::: {.os-folder title=…}` (→ `<div class="qos-folder" data-qos-opts>`) becomes a
   folder shortcut (`button.qos-shortcut.qos-folder-sc`); its shortcuts move into a
@@ -229,7 +229,7 @@ export async function mount(win, opts, os) {
 
 The core shows a lightweight placeholder while the module loads and calls
 `instance.dispose()` when the window closes. Apps open other apps through
-`os.open('vscode', {folder, open})` etc. The VS Code app's integrated terminal
+`os.open('code', {folder, open})` etc. The Code app's integrated terminal
 reuses `apps/terminal.js` (export a helper such as `createTerminal(el, opts, os)`).
 
 ## VM API (`vm/vm.js`, ES module)

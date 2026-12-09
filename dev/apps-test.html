@@ -35,7 +35,7 @@
 <div id="bar">
   <button id="b-term">New Terminal</button>
   <button id="b-exp">New Explorer</button>
-  <button id="b-code">New VS Code</button>
+  <button id="b-code">New Code</button>
   <button id="b-run">Run "git status"</button>
   <span class="sp"></span>
   <span id="info"></span>
@@ -46,7 +46,7 @@
   const os = window.QuartoOS;
   document.getElementById('b-term').onclick = () => os.open('terminal', { cwd: '~/repo' });
   document.getElementById('b-exp').onclick = () => os.open('explorer', { path: '~' });
-  document.getElementById('b-code').onclick = () => os.open('vscode', { folder: '~/repo', open: 'hello.py' });
+  document.getElementById('b-code').onclick = () => os.open('code', { folder: '~/repo', open: 'hello.py' });
   document.getElementById('b-run').onclick = () => os.run('git status');
   document.getElementById('info').textContent = `crossOriginIsolated=${self.crossOriginIsolated} · vm=${new URLSearchParams(location.search).get('vm') || 'mock'}`;
   const p = new URLSearchParams(location.search);

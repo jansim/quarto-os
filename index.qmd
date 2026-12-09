@@ -1,6 +1,6 @@
 ---
 pagetitle: "Quarto OS — windows, desktops and a real Linux VM for Quarto"
-description: "A Quarto extension that renders macOS-style windows, a fake desktop and a real Linux VM (terminal, VS Code, file explorer, R and Python) right inside your documents, websites and slides."
+description: "A Quarto extension that renders macOS-style windows, a fake desktop and a real Linux VM (terminal, Code, file explorer, R and Python) right inside your documents, websites and slides."
 page-layout: custom
 body-classes: qos-landing
 toc: false

@@ -16,12 +16,12 @@ const slides = `
 <section id="s-term" class="slide level2"><h2>Terminal (480×300, inline)</h2>
 ${win({ app: 'terminal', width: '480px', height: '300px', cwd: '~/repo' }, 'tt1')}
 <p>Run <code class="qos-run" data-qos-target="tt1">git status</code> or <code class="qos-run">ls -la</code>.</p></section>
-<section id="s-code" class="slide level2"><h2>VS Code (floating 480×300)</h2>
-${win({ app: 'vscode', folder: '~/repo', open: 'hello.py', x: '40', y: '120', width: '480', height: '300' })}
+<section id="s-code" class="slide level2"><h2>Code (floating 480×300)</h2>
+${win({ app: 'code', folder: '~/repo', open: 'hello.py', x: '40', y: '120', width: '480', height: '300' })}
 ${win({ app: 'explorer', path: '~/repo', x: '540', y: '120', width: '480', height: '300' })}</section>
 <section id="s-desk" class="slide level2"><h2>Desktop</h2>
 <div id="desk" class="qos-desktop" data-qos-opts="${q({ height: '540px' })}">
-${win({ app: 'vscode', folder: '~/repo', open: 'README.md', x: '20', y: '20', width: '620', height: '400' })}
+${win({ app: 'code', folder: '~/repo', open: 'README.md', x: '20', y: '20', width: '620', height: '400' })}
 ${win({ app: 'terminal', cwd: '~/repo', x: '380', y: '230', width: '520', height: '260' })}
 </div></section>`;
 html = html.replace(/(<div class="slides">)[\s\S]*?(\n    <\/div>\n)/, `$1${slides}$2`);
@@ -40,7 +40,7 @@ const body = `
 ${win({ app: 'terminal', height: '300px', cwd: '~/repo' }, 'dt1')}
 <p>Run <code class="qos-run" data-qos-target="dt1">git status</code>.</p>
 ${win({ app: 'explorer', path: '~/repo', height: '320px' })}
-${win({ app: 'vscode', folder: '~/repo', open: 'hello.py', height: '420px' })}`;
+${win({ app: 'code', folder: '~/repo', open: 'hello.py', height: '420px' })}`;
 doc = doc.replace(/(<main class="content" id="quarto-document-content">)[\s\S]*?(<\/main>)/, `$1${body}$2`);
 doc = doc.replace(/(<script src="\.\.\/_extensions\/quarto-os\/quarto-os\.js"[^>]*><\/script>)/, `$1\n${mock}`);
 fs.writeFileSync(path.join(D, 'apps-doc.html'), doc);

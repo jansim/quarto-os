@@ -45,13 +45,13 @@ A terminal via div and one via shortcode:
 ::: {.os-window #t1 app="terminal" title="bash" height="240px" cwd="~/repo" run="git status"}
 :::
 
-{{< os vscode folder="~/repo" open="README.md" height="300px" >}}
+{{< os code folder="~/repo" open="README.md" height="300px" >}}
 
 {{< os explorer path="~" height=200 >}}
 
 {{< os browser url="https://quarto.org" height="300px" >}}
 
-Inline run: `git status`{.os-run target="t1"} and `ls -la`{.os-run}. Launch: [New terminal]{.os-launch app="terminal" cwd="~/repo"} and [Open editor]{.os-launch app="vscode" title="Editor"}.
+Inline run: `git status`{.os-run target="t1"} and `ls -la`{.os-run}. Launch: [New terminal]{.os-launch app="terminal" cwd="~/repo"} and [Open editor]{.os-launch app="code" title="Editor"}.
 
 ```{.bash .os-run target="t1"}
 git init

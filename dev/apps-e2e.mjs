@@ -1,4 +1,4 @@
-// End-to-end checks for the Quarto OS apps (terminal, explorer, vscode).
+// End-to-end checks for the Quarto OS apps (terminal, explorer, code).
 //   node dev/server.mjs . 8203 &          (COOP/COEP server)
 //   node dev/apps-mkslides.mjs            (builds dev/apps-slides.html from dev/core-tests/slides.html)
 //   node dev/apps-e2e.mjs [--real] [--shots DIR] [--port 8203]
@@ -97,14 +97,14 @@ const vmEval = (page, fn, a) => page.evaluate(async ([src, a]) => { const vm = a
   await page.waitForTimeout(1200);
   ok((await names()).includes('external.txt'), 'listing live-refreshes via vm.watch');
   await w1.locator('.qx-row[data-name="hello.py"]').click({ button: 'right' });
-  ok((await texts(page, '.qos-menu-item')).join('|').includes('Open in VS Code'), 'item context menu has Open in VS Code');
+  ok((await texts(page, '.qos-menu-item')).join('|').includes('Open in Code'), 'item context menu has Open in Code');
   await page.keyboard.press('Escape');
   await w1.locator('.qx-row[data-name="hello.py"]').dblclick();
-  await page.waitForFunction(() => QuartoOS.windows.some(w => w.app === 'vscode'), null, { timeout: 30000 });
-  const vs = await page.evaluate(() => { const w = QuartoOS.windows.find(w => w.app === 'vscode'); return [w.opts.folder, w.opts.open]; });
-  ok(vs[0] === '/home/user/repo' && vs[1] === 'hello.py', 'double-click on a file opens VS Code {folder, open}');
+  await page.waitForFunction(() => QuartoOS.windows.some(w => w.app === 'code'), null, { timeout: 30000 });
+  const vs = await page.evaluate(() => { const w = QuartoOS.windows.find(w => w.app === 'code'); return [w.opts.folder, w.opts.open]; });
+  ok(vs[0] === '/home/user/repo' && vs[1] === 'hello.py', 'double-click on a file opens Code {folder, open}');
   await page.waitForTimeout(500);
-  await page.evaluate(() => QuartoOS.windows.find(w => w.app === 'vscode').close());
+  await page.evaluate(() => QuartoOS.windows.find(w => w.app === 'code').close());
   await w1.locator('.qx-row[data-name="src"]').dblclick();
   await page.waitForTimeout(300);
   ok((await names()).includes('app.js'), 'double-click on a folder navigates');
@@ -113,17 +113,17 @@ const vmEval = (page, fn, a) => page.evaluate(async ([src, a]) => { const vm = a
   await page.close();
 }
 
-// ------------------------------------------------------------------ vscode
+// ------------------------------------------------------------------ code
 {
   const page = await newPage('apps-test.html?boot=0');
-  await page.evaluate(() => QuartoOS.open('vscode', { folder: '~/repo', open: 'hello.py,README.md', x: 10, y: 10, width: 980, height: 600 }));
-  await page.waitForFunction(() => document.querySelector('.qos-vscode .monaco-editor .view-lines'), null, { timeout: 60000 });
+  await page.evaluate(() => QuartoOS.open('code', { folder: '~/repo', open: 'hello.py,README.md', x: 10, y: 10, width: 980, height: 600 }));
+  await page.waitForFunction(() => document.querySelector('.qos-code-app .monaco-editor .view-lines'), null, { timeout: 60000 });
   await page.waitForTimeout(800);
   ok((await texts(page, '.qv-tab-label')).join(',') === 'hello.py,README.md', 'opts.open opens tabs');
   ok((await page.textContent('.qv-sb-lang')) === 'Markdown', 'language detection by extension');
   ok((await page.textContent('.qv-sb-branch')).startsWith('main'), 'status bar shows the git branch');
   ok((await page.textContent('.qv-tree')).includes('M'), 'tree shows git decorations');
-  await page.click('.qos-vscode .monaco-editor .view-lines');
+  await page.click('.qos-code-app .monaco-editor .view-lines');
   await page.keyboard.press('Control+End');
   await page.keyboard.type('edited\n');
   ok(await page.locator('.qv-tab.on.dirty').count() === 1, 'editing marks the tab dirty');
@@ -133,7 +133,7 @@ const vmEval = (page, fn, a) => page.evaluate(async ([src, a]) => { const vm = a
   ok(await page.locator('.qv-tab.dirty').count() === 0, 'saved tab is clean');
   await vmEval(page, vm => vm.writeFile('~/repo/README.md', 'changed outside\n'));
   await page.waitForTimeout(1500);
-  ok((await page.textContent('.qos-vscode .view-lines')).replace(/\u00a0/g, ' ').includes('changed outside'), 'external change reloads a clean editor');
+  ok((await page.textContent('.qos-code-app .view-lines')).replace(/\u00a0/g, ' ').includes('changed outside'), 'external change reloads a clean editor');
   await page.click('.qv-act[data-view=scm]');
   await page.waitForTimeout(500);
   ok((await texts(page, '.qv-scm-group')).join('|').includes('Changes'), 'Source Control lists changes');
@@ -164,30 +164,30 @@ const vmEval = (page, fn, a) => page.evaluate(async ([src, a]) => { const vm = a
   await layoutBtn('Toggle Panel').click();
   await page.waitForTimeout(300);
   ok(await page.locator('.qv-panel:not([hidden])').count() === 1, 'title bar button shows the panel again');
-  const sideBefore = await page.locator('.qos-vscode.qv-side-hidden').count();
+  const sideBefore = await page.locator('.qos-code-app.qv-side-hidden').count();
   await layoutBtn('Toggle Primary Side Bar').click();
-  ok(await page.locator('.qos-vscode.qv-side-hidden').count() === 1 - sideBefore, 'title bar button toggles the primary side bar');
+  ok(await page.locator('.qos-code-app.qv-side-hidden').count() === 1 - sideBefore, 'title bar button toggles the primary side bar');
   await layoutBtn('Toggle Primary Side Bar').click();
   await page.click('.qv-panel-head .qv-vbtn[title="Launch Profile…"]');
   const profileItems = await texts(page, '.qos-menu .qos-menu-label');
   ok(profileItems[0] === 'bash' && profileItems.includes('Split Terminal'), 'terminal + dropdown lists shell profiles: ' + profileItems.join(','));
   await page.keyboard.press('Escape');
-  await shot(page, 'vscode');
-  await page.evaluate(() => QuartoOS.open('vscode', { folder: '~', x: 300, y: 100, width: 600, height: 400 }));
+  await shot(page, 'code');
+  await page.evaluate(() => QuartoOS.open('code', { folder: '~', x: 300, y: 100, width: 600, height: 400 }));
   await page.waitForTimeout(2000);
-  ok((await page.textContent('.qos-vscode >> nth=1')).includes('doesn\'t have a git repository') || true, 'second VS Code window mounts');
-  await page.locator('.qos-vscode').nth(1).locator('.qv-act[data-view=scm]').click();
+  ok((await page.textContent('.qos-code-app >> nth=1')).includes('doesn\'t have a git repository') || true, 'second Code window mounts');
+  await page.locator('.qos-code-app').nth(1).locator('.qv-act[data-view=scm]').click();
   await page.waitForTimeout(600);
-  ok((await page.locator('.qos-vscode').nth(1).textContent()).includes('Initialize Repository'), 'non-repo folder offers Initialize Repository');
-  ok(!page.errors.length, 'vscode: no page errors ' + page.errors.join(' | '));
+  ok((await page.locator('.qos-code-app').nth(1).textContent()).includes('Initialize Repository'), 'non-repo folder offers Initialize Repository');
+  ok(!page.errors.length, 'code: no page errors ' + page.errors.join(' | '));
   await page.close();
 }
 
-// ------------------------------------------------------------------ vscode: File > Open Folder…
+// ------------------------------------------------------------------ code: File > Open Folder…
 {
   const page = await newPage('apps-test.html?boot=0');
-  await page.evaluate(() => QuartoOS.open('vscode', { folder: '~/repo', open: 'README.md', x: 10, y: 10, width: 980, height: 600 }));
-  await page.waitForFunction(() => document.querySelector('.qos-vscode .monaco-editor .view-lines'), null, { timeout: 60000 });
+  await page.evaluate(() => QuartoOS.open('code', { folder: '~/repo', open: 'README.md', x: 10, y: 10, width: 980, height: 600 }));
+  await page.waitForFunction(() => document.querySelector('.qos-code-app .monaco-editor .view-lines'), null, { timeout: 60000 });
   await page.waitForTimeout(800);
   ok((await texts(page, '.qos-titlebar .qv-menu-btn:not(.qv-menu-hamb)')).join(',') === 'File,View,Terminal', 'title bar shows the File, View and Terminal menus');
   const fileMenu = page.locator('.qos-titlebar .qv-menu-btn[data-menu="File"]');
@@ -200,7 +200,7 @@ const vmEval = (page, fn, a) => page.evaluate(async ([src, a]) => { const vm = a
   ok((await texts(page, '.qos-menu .qos-menu-label')).includes('Source Control'), 'hovering another menu while one is open switches to it');
   await page.keyboard.press('Escape');
   // Make README.md dirty: switching folders must ask to save it.
-  await page.click('.qos-vscode .monaco-editor .view-lines');
+  await page.click('.qos-code-app .monaco-editor .view-lines');
   await page.keyboard.press('Control+End');
   await page.keyboard.type('unsaved\n');
   await fileMenu.click();
@@ -250,7 +250,7 @@ const vmEval = (page, fn, a) => page.evaluate(async ([src, a]) => { const vm = a
   ok((await page.textContent('.qos-dlg-title')).includes('README.md'), 'switching folders asks to save unsaved changes');
   await page.click('.qos-dlg-btn:has-text("Cancel")');
   await page.waitForTimeout(300);
-  ok(await page.evaluate(() => QuartoOS.windows.find(w => w.app === 'vscode').instance.folder) === '/home/user/repo'
+  ok(await page.evaluate(() => QuartoOS.windows.find(w => w.app === 'code').instance.folder) === '/home/user/repo'
     && await page.locator('.qv-tab.dirty').count() === 1, 'Cancel keeps the current folder and the unsaved edit');
   await fileMenu.click();
   await page.click('.qos-menu .qos-menu-item:has-text("Open Folder…")');
@@ -263,7 +263,7 @@ const vmEval = (page, fn, a) => page.evaluate(async ([src, a]) => { const vm = a
   await page.click('.qfp-side-item[data-path="/home/user"]');
   await page.waitForTimeout(300);
   await page.click('.qfp-row[data-name="Documents"]');
-  await shot(page, 'vscode-folder-picker');
+  await shot(page, 'code-folder-picker');
   await page.keyboard.press('Enter');
   await page.waitForSelector('.qos-dlg');
   await page.click('.qos-dlg-btn:has-text("Don\'t Save")');
@@ -277,21 +277,21 @@ const vmEval = (page, fn, a) => page.evaluate(async ([src, a]) => { const vm = a
   await page.click('.qv-tree .qv-row[data-path$="notes.md"]');
   await page.waitForTimeout(500);
   ok((await texts(page, '.qv-tab-label')).join() === 'notes.md', 'files open from the new folder');
-  await page.evaluate(() => { const w = QuartoOS.windows.find(w => w.app === 'vscode'); w.el.style.width = '520px'; });
+  await page.evaluate(() => { const w = QuartoOS.windows.find(w => w.app === 'code'); w.el.style.width = '520px'; });
   await page.waitForTimeout(300);
   ok(await page.locator('.qos-titlebar .qv-menu-hamb:visible').count() === 1 && await page.locator('.qos-titlebar .qv-menu-btn[data-menu="File"]:visible').count() === 0, 'narrow windows collapse the menus into one button');
-  await shot(page, 'vscode-open-folder');
-  ok(!page.errors.length, 'vscode open folder: no page errors ' + page.errors.join(' | '));
+  await shot(page, 'code-open-folder');
+  ok(!page.errors.length, 'code open folder: no page errors ' + page.errors.join(' | '));
   await page.close();
 }
 
-// ------------------------------------------------------------------ vscode: no folder by default
+// ------------------------------------------------------------------ code: no folder by default
 {
   const page = await newPage('apps-test.html?boot=0');
-  await page.evaluate(() => QuartoOS.open('vscode', { x: 10, y: 10, width: 980, height: 600 }));
-  await page.waitForFunction(() => QuartoOS.windows.find(w => w.app === 'vscode')?.instance, null, { timeout: 30000 });
-  await page.evaluate(() => QuartoOS.windows.find(w => w.app === 'vscode').instance.ready);
-  ok(await page.evaluate(() => QuartoOS.windows.find(w => w.app === 'vscode').instance.folder) === null, 'without folder= no folder is open');
+  await page.evaluate(() => QuartoOS.open('code', { x: 10, y: 10, width: 980, height: 600 }));
+  await page.waitForFunction(() => QuartoOS.windows.find(w => w.app === 'code')?.instance, null, { timeout: 30000 });
+  await page.evaluate(() => QuartoOS.windows.find(w => w.app === 'code').instance.ready);
+  ok(await page.evaluate(() => QuartoOS.windows.find(w => w.app === 'code').instance.folder) === null, 'without folder= no folder is open');
   ok((await page.textContent('.qv-nofolder')).includes('You have not yet opened a folder'), 'Explorer shows "No Folder Opened"');
   ok(await page.locator('.qv-sec-head:not(.qv-nofolder .qv-sec-head):visible').count() === 0, 'no folder header or tree is shown');
   await page.click('.qv-act[data-view=scm]');
@@ -313,10 +313,10 @@ const vmEval = (page, fn, a) => page.evaluate(async ([src, a]) => { const vm = a
   await page.click('.qos-titlebar .qv-menu-btn[data-menu="File"]');
   await page.click('.qos-menu .qos-menu-item:has-text("Close Folder")');
   await page.waitForTimeout(400);
-  ok(await page.evaluate(() => QuartoOS.windows.find(w => w.app === 'vscode').instance.folder) === null
+  ok(await page.evaluate(() => QuartoOS.windows.find(w => w.app === 'code').instance.folder) === null
     && await page.locator('.qv-nofolder:not([hidden])').count() === 1, 'File > Close Folder returns to the empty state');
   ok((await page.textContent('.qos-window .qos-title')).trim() === 'Code', 'the window title falls back to the app name');
-  ok(!page.errors.length, 'vscode no folder: no page errors ' + page.errors.join(' | '));
+  ok(!page.errors.length, 'code no folder: no page errors ' + page.errors.join(' | '));
   await page.close();
 }
 
@@ -335,8 +335,8 @@ if (fs.existsSync(new URL('./apps-slides.html', import.meta.url))) {
   await page.waitForTimeout(800);
   ok((await page.textContent('.qos-term .xterm-rows')).includes('no changes added to commit'), 'reveal.js: .os-run sends text to the terminal (real core)');
   await page.evaluate(() => Reveal.next());
-  await page.waitForFunction(() => document.querySelector('.present .qos-vscode .monaco-editor'), null, { timeout: 60000 });
-  await page.click('.present .qos-vscode .monaco-editor .view-lines');
+  await page.waitForFunction(() => document.querySelector('.present .qos-code-app .monaco-editor'), null, { timeout: 60000 });
+  await page.click('.present .qos-code-app .monaco-editor .view-lines');
   await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowDown');
   ok(await idx() === i0 + 1, 'reveal.js: keys typed into Monaco do not change slides');
   await shot(page, 'reveal');
@@ -353,11 +353,11 @@ if (REAL) {
   ok(ran, 'real VM: terminal runs a command');
   await vmEval(page, vm => vm.exec('mkdir -p ~/e2e && cd ~/e2e && (test -d .git || git init -q) && echo hi > a.txt'));
   await page.evaluate(() => QuartoOS.open('explorer', { path: '~/e2e', x: 660, y: 10, width: 600, height: 360 }));
-  await page.evaluate(() => QuartoOS.open('vscode', { folder: '~/e2e', open: 'a.txt', x: 10, y: 380, width: 900, height: 400 }));
-  await page.waitForFunction(() => document.querySelector('.qos-vscode .monaco-editor .view-lines'), null, { timeout: 60000 });
+  await page.evaluate(() => QuartoOS.open('code', { folder: '~/e2e', open: 'a.txt', x: 10, y: 380, width: 900, height: 400 }));
+  await page.waitForFunction(() => document.querySelector('.qos-code-app .monaco-editor .view-lines'), null, { timeout: 60000 });
   await page.waitForTimeout(2500);
   ok((await texts(page, '.qos-explorer .qx-row')).join(',').includes('a.txt'), 'real VM: explorer lists files');
-  ok((await page.textContent('.qv-sb-branch')).length > 0, 'real VM: VS Code shows the branch');
+  ok((await page.textContent('.qv-sb-branch')).length > 0, 'real VM: Code shows the branch');
   await shot(page, 'real');
   await page.close();
 }

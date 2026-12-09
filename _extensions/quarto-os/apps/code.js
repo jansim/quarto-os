@@ -1,4 +1,4 @@
-// Quarto OS — "VS Code, bare minimum": Monaco (CDN) + file tree + tabs + git Source Control
+// Quarto OS — "Code", a bare-minimum editor: Monaco (CDN) + file tree + tabs + git Source Control
 // + integrated terminal, all backed by the shared Linux VM.
 
 import {
@@ -20,7 +20,7 @@ const PLAY = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"
 const EDITOR_FONT = 'Menlo, Monaco, "SF Mono", Consolas, "DejaVu Sans Mono", "Liberation Mono", "Courier New", monospace';
 const THEME = 'qos-dark-modern';
 const MOD = isMac ? '⌘' : 'Ctrl+';
-const HIDE = new Set(['.git', '.DS_Store', 'Thumbs.db', '.svn', '.hg']);   // VS Code's files.exclude defaults
+const HIDE = new Set(['.git', '.DS_Store', 'Thumbs.db', '.svn', '.hg']);   // Code's files.exclude defaults
 
 // ------------------------------------------------------------------ Monaco loader (once per page)
 let monacoP = null;
@@ -94,7 +94,7 @@ function defineTheme(m) {
   });
 }
 
-// ------------------------------------------------------------------ git exec guard (shared by all VS Code windows)
+// ------------------------------------------------------------------ git exec guard (shared by all Code windows)
 // Our own `vm.exec` calls make the VM emit 'activity'; ignore activity right after them to avoid refresh loops.
 let execBusy = 0, execEnd = 0;
 const selfInduced = () => execBusy > 0 || Date.now() - execEnd < 1500;
@@ -150,7 +150,7 @@ window.addEventListener('unhandledrejection', e => { const r = e.reason; if (r &
 
 export async function mount(win, opts = {}, os = window.QuartoOS) {
   await loadAppCSS(os);
-  const root = mountRoot(win, 'qos-vscode');
+  const root = mountRoot(win, 'qos-code-app');
   root.tabIndex = -1;   // clicks on non-focusable parts keep keyboard focus inside the window
   const explicitTitle = !!opts.title;
   const defaultTitle = win.title || 'Code';
@@ -241,7 +241,7 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
   const notifs = h('div.qv-notifs');
   root.append(h('div.qv-body', null, activity, sidebar, sash, main), status, notifs);
 
-  // Layout controls in the window's title bar, top right (as in VS Code's custom title bar).
+  // Layout controls in the window's title bar, top right (as in Code's custom title bar).
   const layoutBtn = (title, onclick) => h('div.qv-layout-btn', { title, role: 'button', tabindex: '0', 'aria-pressed': 'false',
     onclick: e => { e.stopPropagation(); onclick(); },
     onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onclick(); } } });
@@ -261,7 +261,7 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     layoutPanel.setAttribute('aria-pressed', String(pan));
   }
   // ---------------------------------------------------------------- title-bar menus
-  // VS Code's custom title bar (Linux / Windows): File, View and Terminal menus after the window
+  // Code's custom title bar (Linux / Windows): File, View and Terminal menus after the window
   // controls; a single "hamburger" menu when the window is narrow or has no title bar.
   const MENUS = {
     File: () => [
@@ -300,7 +300,7 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     const name = btn.dataset.menu;
     const items = name === '*' ? Object.values(MENUS).flatMap((f, i) => i ? ['-', ...f()] : f()) : MENUS[name]();
     const r = btn.getBoundingClientRect();
-    menuOpen = { name, el: showMenu(r.left, r.bottom + 2, items, { variant: 'vscode' }) };
+    menuOpen = { name, el: showMenu(r.left, r.bottom + 2, items, { variant: 'code' }) };
   }
   // showMenu closes on any outside pointerdown (document capture), before the button sees it:
   // remember which menu was open so clicking its button again closes it instead of reopening.
@@ -333,7 +333,7 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
       { label: 'Split Terminal', disabled: true },
       { label: 'Configure Terminal Settings', disabled: true },
       { label: 'Select Default Profile', disabled: true },
-    ], { variant: 'vscode' });
+    ], { variant: 'code' });
   }
 
   // ---------------------------------------------------------------- layout behaviour
@@ -430,7 +430,7 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     if (disposed) return;
     home = vm.home || home;
     wm = watchManager(vm);
-    // No folder unless the page names one (as VS Code starts with an empty window).
+    // No folder unless the page names one (as Code starts with an empty window).
     const want = opts.folder ? expandHome(String(opts.folder), home) : null;
     if (want) {
       const st = await vm.stat(want).catch(() => null);
@@ -594,7 +594,7 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
           '-',
           { label: 'Copy Path', action: () => copyText(t.path) },
           { label: 'Reveal in Explorer View', action: () => { showView('explorer', true); revealInTree(t.path); } },
-        ], { variant: 'vscode' });
+        ], { variant: 'code' });
       });
       return el;
     }));
@@ -932,7 +932,7 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
       p && { label: 'Delete', kbd: isMac ? '⌘⌫' : 'Delete', action: () => deletePath(p) },
       !p && '-',
       !p && { label: 'Refresh', action: () => refreshTree() },
-    ], { variant: 'vscode' });
+    ], { variant: 'code' });
   });
   treeEl.addEventListener('keydown', e => {
     if (e.target !== treeEl) return;
@@ -1098,7 +1098,7 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
             !staged && { label: 'Discard Changes', action: () => discard([it]) },
             '-',
             { label: 'Copy Path', action: () => copyText(it.path) },
-          ], { variant: 'vscode' });
+          ], { variant: 'code' });
         });
         sections.push(row);
       }
@@ -1247,7 +1247,7 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
   async function saveAll() { for (const t of tabs.filter(isDirty)) if (!(await save(t))) return false; return true; }
   async function closeAllTabs() { for (const t of [...tabs]) if (!(await closeTab(t))) return false; return true; }
 
-  /** Switch the window to another folder, as VS Code does when a folder is opened. */
+  /** Switch the window to another folder, as Code does when a folder is opened. */
   async function openFolder(path) {
     if (!vm || disposed) return false;
     path = expandHome(path, home);
@@ -1296,7 +1296,7 @@ export async function mount(win, opts = {}, os = window.QuartoOS) {
     updateTitle();
   }
 
-  // Open Folder: the system's (Finder-ish) open panel, as VS Code uses on macOS.
+  // Open Folder: the system's (Finder-ish) open panel, as Code uses on macOS.
   let picker = null;
   async function pickFolder() {
     if (!vm || disposed) return;

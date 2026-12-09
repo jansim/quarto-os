@@ -48,7 +48,7 @@ terminals if you like. All of them share one Linux VM.
 
 :::
 
-The dock shows `terminal,vscode,explorer` by default; choose your own with
+The dock shows `terminal,code,explorer` by default; choose your own with
 `dock="terminal,explorer"` (or `dock=""` for none). The VM only boots when the first VM
 app is opened, so a desktop with just content windows costs nothing.
 
@@ -61,14 +61,14 @@ passed along:
 ::: {.launch-row}
 [New terminal]{.os-launch app="terminal" target="demo" cwd="~/lab3"}
 [Terminal running `ls -l`]{.os-launch app="terminal" target="demo" cwd="~/lab3" run="ls -l" title="ls"}
-[VS Code]{.os-launch app="vscode" target="demo" folder="~/lab3" open="TASK.md"}
+[Code]{.os-launch app="code" target="demo" folder="~/lab3" open="TASK.md"}
 [Explorer]{.os-launch app="explorer" target="demo" path="~/lab3"}
 [Browser]{.os-launch app="browser" target="demo" url="windows.html" title="Content windows"}
 :::
 
 ```markdown
 [New terminal]{.os-launch app="terminal" target="demo" cwd="~/lab3"}
-[VS Code]{.os-launch app="vscode" target="demo" folder="~/lab3" open="TASK.md"}
+[Code]{.os-launch app="code" target="demo" folder="~/lab3" open="TASK.md"}
 [Explorer]{.os-launch app="explorer" target="demo" path="~/lab3"}
 [Browser]{.os-launch app="browser" target="demo" url="windows.html"}
 ```
@@ -178,13 +178,13 @@ The *Hint* window starts minimized — restore it from the dock when a student i
 
 For labs and exercises, give students a whole screen: a desktop that fills the window
 (`height="calc(100vh - 120px)"`, page-wide with Quarto's `.column-screen-inset`) with
-VS Code, a terminal and the Explorer already open.
+Code, a terminal and the Explorer already open.
 
 ````markdown
 ::: {.column-screen-inset}
 ::: {#workspace .os-desktop height="calc(100vh - 120px)" title="Workspace"}
 
-::: {.os-window app="vscode" x=16 y=16 width=660 height=540 folder="~/lab3" open="TASK.md,poem.txt"}
+::: {.os-window app="code" x=16 y=16 width=660 height=540 folder="~/lab3" open="TASK.md,poem.txt"}
 :::
 
 ::: {.os-window app="terminal" x=692 y=16 width=520 height=300 cwd="~/lab3"}
@@ -200,7 +200,7 @@ VS Code, a terminal and the Explorer already open.
 ::: {.column-screen-inset .workspace-full}
 ::: {#workspace .os-desktop height="calc(100vh - 120px)" title="Workspace"}
 
-::: {.os-window app="vscode" title="lab3 — VS Code" x=16 y=16 width=660 height=540 folder="~/lab3" open="TASK.md,poem.txt"}
+::: {.os-window app="code" title="lab3 — Code" x=16 y=16 width=660 height=540 folder="~/lab3" open="TASK.md,poem.txt"}
 :::
 
 ::: {.os-window app="terminal" title="bash — lab3" x=692 y=16 width=520 height=300 cwd="~/lab3"}
@@ -213,5 +213,5 @@ VS Code, a terminal and the Explorer already open.
 :::
 
 Everything on this page — the three desktops, every terminal, editor and explorer —
-runs on the **same** VM: a file saved in the workspace's VS Code shows up in the Lab 3
+runs on the **same** VM: a file saved in the workspace's Code shows up in the Lab 3
 terminal above.

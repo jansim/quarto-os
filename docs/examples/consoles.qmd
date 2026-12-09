@@ -80,11 +80,11 @@ and `.py` files: it saves the file and runs it in the integrated terminal with `
 or `python3`. Their plots open in the Plots window too.
 
 ````markdown
-::: {.os-window app="vscode" folder="~/analysis" open="fit.R,waves.py" height="460px"}
+::: {.os-window app="code" folder="~/analysis" open="fit.R,waves.py" height="460px"}
 :::
 ````
 
-::: {.os-window app="vscode" folder="~/analysis" open="fit.R,waves.py" height="460px"}
+::: {.os-window app="code" folder="~/analysis" open="fit.R,waves.py" height="460px"}
 :::
 
 The consoles, the editor and the terminals share one machine: `fit.R` reads the
