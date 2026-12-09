@@ -500,7 +500,11 @@ const BOOKMARKS = [
   { url: 'https://learngitbranching.js.org/', title: 'Learn Git Branching' },
   { url: 'https://www.visualcinnamon.com/', title: 'Visual Cinnamon' },
   { url: 'https://embed.windy.com/embed.html?type=map&location=coordinates&metricRain=default&metricTemp=default&metricWind=default&zoom=3&overlay=wind&product=ecmwf&level=surface&lat=36.598&lon=11.602&message=true', title: 'Windy' },
-  { url: 'https://lichess.org/tv/frame', title: 'Lichess TV' }
+  { url: 'https://lichess.org/tv/frame', title: 'Lichess TV' },
+  { url: 'https://excalidraw.com/', title: 'Excalidraw' },
+  { url: 'https://radio.garden/', title: 'Radio Garden' },
+  { url: 'https://www.desmos.com/calculator', title: 'Desmos' },
+  { url: 'https://ourworldindata.org/', title: 'Our World in Data' }
 ];
 const domain = u => { try { return new URL(u, location.href).hostname.replace(/^www\./, ''); } catch (e) { return String(u); } };
 function bookmarks(opts) {
