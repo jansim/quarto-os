@@ -490,6 +490,64 @@ function embedBlocked(u) {
   } catch (e) { return false; }
 }
 
+// == browser start page: bookmark tiles on a new (blank) page
+// `quarto-os: browser: bookmarks:` replaces these (`false` or `[]` for a plain blank page).
+// An entry is a URL, `[Name](url)`, or `{url, title}`; the title defaults to the domain.
+const BOOKMARKS = [
+  { url: 'https://simson.io/quarto-os/docs/', title: 'Quarto OS Docs' },
+  { url: 'https://www.wikipedia.org/', title: 'Wikipedia' },
+  { url: 'https://xkcd.com/', title: 'xkcd' },
+  { url: 'https://learngitbranching.js.org/', title: 'Learn Git Branching' },
+  { url: 'https://www.visualcinnamon.com/', title: 'Visual Cinnamon' },
+  { url: 'https://embed.windy.com/embed.html?type=map&location=coordinates&metricRain=default&metricTemp=default&metricWind=default&zoom=3&overlay=wind&product=ecmwf&level=surface&lat=36.598&lon=11.602&message=true', title: 'Windy' },
+  { url: 'https://lichess.org/tv/frame', title: 'Lichess TV' }
+];
+const domain = u => { try { return new URL(u, location.href).hostname.replace(/^www\./, ''); } catch (e) { return String(u); } };
+function bookmarks(opts) {
+  if (opts.bookmarks != null && !yes(opts.bookmarks)) return [];
+  const list = config.browser && config.browser.bookmarks != null ? config.browser.bookmarks : BOOKMARKS;
+  return (Array.isArray(list) ? list : []).map(b => {
+    if (typeof b === 'string') {
+      const m = /^\s*\[([^\]]*)\]\(([^)\s]+)\)\s*$/.exec(b);
+      b = m ? { title: m[1], url: m[2] } : { url: b.trim() };
+    }
+    if (!b || !b.url) return null;
+    let url = String(b.url).trim();
+    if (!/^[a-z][\w+.-]*:|^[/.]/i.test(url)) url = 'https://' + url;
+    return { url, title: String(b.title || b.name || domain(url)) };
+  }).filter(Boolean);
+}
+// a soft wash of its own for every tile, seeded by its URL (colours and blur are in the CSS)
+function tileArt(el, key) {
+  let s = 2166136261;
+  for (let i = 0; i < key.length; i++) s = Math.imul(s ^ key.charCodeAt(i), 16777619);
+  const r = () => { s = Math.imul(s ^ (s >>> 15), 2246822507); s = Math.imul(s ^ (s >>> 13), 3266489909); s ^= s >>> 16; return (s >>> 0) / 4294967296; };
+  const h1 = Math.round(r() * 360), h2 = Math.round(h1 + (r() < .5 ? -1 : 1) * (20 + r() * 30) + 360) % 360;
+  const pct = () => Math.round(10 + r() * 80) + '%';
+  [['--h1', h1], ['--h2', h2], ['--x1', pct()], ['--y1', pct()], ['--x2', pct()], ['--y2', pct()]].forEach(([k, v]) => el.style.setProperty(k, v));
+}
+function startPage(list, go) {
+  const page = h('div', 'qos-start'), grid = h('div', 'qos-tiles');
+  // two balanced rows (one for a few tiles); narrow windows wrap into more
+  grid.style.setProperty('--cols', list.length <= 4 ? list.length : Math.ceil(list.length / 2));
+  page.append(h('h3', '', 'Favourites'), grid);
+  list.forEach(b => {
+    const a = h('a', 'qos-tile');
+    a.href = b.url; a.title = b.url;
+    const art = h('span', 'qos-tile-art', esc(Array.from(b.title.trim())[0] || '?'));
+    tileArt(art, b.url);
+    art.setAttribute('aria-hidden', 'true');
+    a.append(art, h('span', 'qos-tile-name', esc(b.title)));
+    a.addEventListener('click', e => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button) return; // a new tab, as usual
+      e.preventDefault();
+      go(b.url);
+    });
+    grid.append(a);
+  });
+  return page;
+}
+
 // `controls=false` hides the toolbar (back, forward, reload, address, open in new tab).
 // Back/forward walk the addresses this window navigated to, plus same-origin
 // in-page navigations seen on load (cross-origin ones can't be observed).
@@ -501,7 +559,7 @@ function mountBrowser(win, opts) {
     '<button type="button" data-nav="back" aria-label="Back" title="Back">‹</button>' +
     '<button type="button" data-nav="forward" aria-label="Forward" title="Forward">›</button>' +
     '<button type="button" data-nav="reload" aria-label="Reload" title="Reload">↻</button>' +
-    '<input type="text" spellcheck="false" aria-label="Address"><a target="_blank" rel="noopener" title="Open in new tab">↗</a>');
+    '<input type="text" spellcheck="false" aria-label="Address" placeholder="Enter website address"><a target="_blank" rel="noopener" title="Open in new tab">↗</a>');
   const frame = h('iframe', 'qos-frame'), input = bar.querySelector('input'), link = bar.querySelector('a');
   const [back, fwd, reload] = bar.querySelectorAll('button');
   frame.setAttribute('credentialless', ''); // lets cross-origin pages load on cross-origin isolated pages (Chromium)
@@ -512,17 +570,26 @@ function mountBrowser(win, opts) {
   b.append(frame, notice);
   const hist = [];
   let idx = -1;
+  // a new page shows the bookmarks, if there are any
+  const marks = bookmarks(opts);
+  let start = null;
+  const blank = u => !u || u === 'about:blank';
+  const showStart = on => {
+    if (on && !start) b.append(start = startPage(marks, u => go(u)));
+    if (start) start.hidden = !on;
+  };
   const show = u => {
     link.href = u;
     input.value = u === 'about:blank' ? '' : u;
     back.disabled = idx <= 0;
     fwd.disabled = idx >= hist.length - 1;
-    if (!opts.title) { try { win.setTitle(new URL(u, location.href).host || 'Browser'); } catch (e) { win.setTitle(u); } }
+    if (!opts.title) { try { win.setTitle(new URL(u, location.href).host || (blank(u) && marks.length ? 'Start Page' : 'Browser')); } catch (e) { win.setTitle(u); } }
   };
   const load = u => {
-    const blocked = embedBlocked(u);
-    frame.hidden = blocked;
+    const blocked = embedBlocked(u), home = blank(u) && marks.length > 0;
+    frame.hidden = blocked || home;
     notice.hidden = !blocked;
+    showStart(home);
     if (blocked) {
       const host = new URL(u, location.href).hostname.replace(/^www\./, '');
       notice.innerHTML = '<p><b>' + esc(host) + '</b> can’t be shown here: the site doesn’t allow being embedded in other pages.</p>';
@@ -571,9 +638,15 @@ function mountBrowser(win, opts) {
   const menus = {
     File: () => [{ label: 'Open in New Tab', disabled: !hist[idx] || hist[idx] === 'about:blank', action: () => W.open(hist[idx], '_blank', 'noopener') }],
     Go: () => [{ label: 'Back', disabled: idx <= 0, action: () => step(-1) }, { label: 'Forward', disabled: idx >= hist.length - 1, action: () => step(1) },
-      { label: 'Reload', action: again }].concat(controls ? ['-', { label: 'Open Location…', action: () => { input.focus(); input.select(); } }] : [])
+      { label: 'Reload', action: again }].concat(marks.length ? [{ label: 'Start Page', action: () => go('') }] : [],
+      controls ? ['-', { label: 'Open Location…', action: () => { input.focus(); input.select(); } }] : [])
   };
-  return { navigate: go, back: () => step(-1), forward: () => step(1), menus, focus() { if (controls) input.focus(); else (notice.hidden ? frame : notice.querySelector('a')).focus(); } };
+  const focus = () => {
+    if (controls) input.focus();
+    else if (start && !start.hidden) { const t = start.querySelector('a'); if (t) t.focus(); }
+    else (notice.hidden ? frame : notice.querySelector('a')).focus();
+  };
+  return { navigate: go, back: () => step(-1), forward: () => step(1), menus, focus };
 }
 
 // == desktop
